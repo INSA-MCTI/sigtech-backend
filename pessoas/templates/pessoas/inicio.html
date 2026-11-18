@@ -1,10 +1,179 @@
 {% extends "global/base.html" %}
+{% load static %}
+{# Homepage com a logo oficial do INSA, acesso ao sistema e carrossel de imagens institucionais. #}
+
+{% block title %}Novo SIGTEC{% endblock %}
+
+{% block extra_css %}
+<style>
+    .inicio-container {
+        padding: 28px 19px;
+    }
+    .inicio-header {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 16px;
+        min-height: 58px;
+        padding: 8px 27px 8px 20px;
+        background: #fff;
+        border: 2px solid #d2d2d2;
+        border-radius: 11px;
+        margin-bottom: 26px;
+    }
+    .inicio-marca {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        width: fit-content;
+        color: #167ca9;
+        text-decoration: none;
+    }
+    .inicio-marca img {
+        display: block;
+        width: 130px;
+        max-width: 100%;
+        height: auto;
+    }
+    .inicio-titulo {
+        font-size: 23px;
+        font-weight: 400;
+        color: #111;
+        margin: 0;
+        text-align: center;
+    }
+    .inicio-acesso {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+    .inicio-acesso .btn {
+        padding: 2px 18px;
+        font-size: 23px;
+        font-weight: 700;
+        line-height: 1.3;
+        white-space: nowrap;
+        border-width: 2px;
+    }
+    .inicio-carrossel { position: relative; }
+    .inicio-carrossel .carousel-item img {
+        display: block;
+        width: 100%;
+        height: clamp(240px, 24vw, 440px);
+        object-fit: cover;
+        object-position: center;
+    }
+    .inicio-carrossel .slide-informativo img {
+        object-fit: contain;
+        background: #066687;
+    }
+    .inicio-carrossel .carousel-control-prev,
+    .inicio-carrossel .carousel-control-next { width: 7%; }
+    .inicio-carrossel .carousel-control-prev-icon,
+    .inicio-carrossel .carousel-control-next-icon {
+        background-color: rgba(0, 0, 0, .4);
+        border-radius: 50%;
+        background-size: 60%;
+        width: 38px;
+        height: 38px;
+    }
+    .inicio-pausa {
+        position: absolute;
+        bottom: 14px;
+        right: 14px;
+        z-index: 3;
+        background: rgba(255, 255, 255, .92);
+    }
+    @media (max-width: 767.98px) {
+        .inicio-container { padding: 16px 12px; }
+        .inicio-header {
+            grid-template-columns: 1fr auto;
+            padding: 12px;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .inicio-titulo {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            font-size: 21px;
+        }
+        .inicio-acesso .btn { font-size: 16px; padding: 5px 10px; }
+        .inicio-carrossel .carousel-control-prev,
+        .inicio-carrossel .carousel-control-next { width: 14%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .inicio-carrossel .carousel-item { transition: none; }
+    }
+    @media (max-width: 479.98px) {
+        .inicio-header { grid-template-columns: 1fr; }
+        .inicio-marca { margin: 0 auto; }
+        .inicio-acesso { justify-content: center; }
+    }
+</style>
+{% endblock %}
 
 {% block content_no_sidebar %}
-<div class="d-flex justify-content-center align-items-center position-relative" style="min-height: 100vh; z-index: 10;">
-  <div class="d-flex gap-3">
-    <a href="{% url 'pessoas:login' %}" class="btn btn-primary btn-lg fw-bold shadow">Login</a>
-    <a href="{% url 'pessoas:cadastro_usuario' %}" class="btn btn-outline-primary btn-lg fw-bold shadow">Cadastre-se</a>
-  </div>
-</div>
+<main class="inicio-container">
+    <header class="inicio-header">
+        {# Logo oficial fornecida, exibida sem cortes ou distorção. #}
+        <a class="inicio-marca" href="{% url 'pessoas:inicio' %}" aria-label="INSA - Instituto Nacional do Semiárido, início">
+            <img src="{% static 'global/logo_insa.png' %}" alt="INSA - Instituto Nacional do Semiárido" width="363" height="132">
+        </a>
+        <h1 class="inicio-titulo">NOVO SIGTEC</h1>
+        <nav class="inicio-acesso" aria-label="Acesso ao sistema">
+            <a href="{% url 'pessoas:login' %}" class="btn btn-primary">Login</a>
+            <a href="{% url 'pessoas:cadastro_usuario' %}" class="btn btn-outline-primary">Cadastre-se</a>
+        </nav>
+    </header>
+
+    <section id="inicio-carrossel" class="carousel slide inicio-carrossel" aria-label="Imagens institucionais do INSA" aria-roledescription="carrossel">
+        <div class="carousel-indicators">
+            {% for slide in slides %}
+            <button type="button" data-bs-target="#inicio-carrossel" data-bs-slide-to="{{ forloop.counter0 }}" {% if forloop.first %}class="active" aria-current="true"{% endif %} aria-label="Imagem {{ forloop.counter }}"></button>
+            {% endfor %}
+        </div>
+        <div class="carousel-inner">
+            {% for slide in slides %}
+            <div class="carousel-item{% if forloop.first %} active{% endif %}{% if slide.conter %} slide-informativo{% endif %}">
+                <img src="{% static slide.arquivo %}" alt="{{ slide.descricao }}" width="{{ slide.largura }}" height="{{ slide.altura }}" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+            </div>
+            {% endfor %}
+        </div>
+        <button class="carousel-control-prev" type="button" data-bs-target="#inicio-carrossel" data-bs-slide="prev">
+            <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+            <span class="visually-hidden">Imagem anterior</span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#inicio-carrossel" data-bs-slide="next">
+            <span class="carousel-control-next-icon" aria-hidden="true"></span>
+            <span class="visually-hidden">Próxima imagem</span>
+        </button>
+        <button id="inicio-pausa" class="btn btn-light btn-sm inicio-pausa" type="button" aria-label="Pausar carrossel">Pausar</button>
+    </section>
+</main>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const elemento = document.getElementById('inicio-carrossel');
+        const botao = document.getElementById('inicio-pausa');
+        if (!window.bootstrap || !window.bootstrap.Carousel) {
+            botao.hidden = true;
+            return;
+        }
+        let pausado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const carrossel = new bootstrap.Carousel(elemento, {
+            interval: 6000, pause: false, ride: false, touch: true
+        });
+        function atualizarBotao() {
+            botao.textContent = pausado ? 'Reproduzir' : 'Pausar';
+            botao.setAttribute('aria-label', pausado ? 'Reproduzir carrossel' : 'Pausar carrossel');
+        }
+        if (!pausado) carrossel.cycle();
+        atualizarBotao();
+        botao.addEventListener('click', function () {
+            pausado = !pausado;
+            if (pausado) carrossel.pause();
+            else carrossel.cycle();
+            atualizarBotao();
+        });
+    });
+</script>
 {% endblock %}

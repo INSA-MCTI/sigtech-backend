@@ -186,4 +186,27 @@ def perfil_detalhado(request):
 
 
 def index_pessoas(request):
-    return render(request, 'pessoas/inicio.html')
+    # Imagens institucionais fornecidas para a homepage.
+    slides = [
+        {
+            'arquivo': 'image-7924-5be4df8e86e0157a2af626abdf7ba702.jpeg',
+            'descricao': 'Vista aérea do campus do INSA.',
+            'largura': 2045, 'altura': 498,
+        },
+        {
+            'arquivo': 'image-1133-2e637fa0be79bacc7a8fa3fb2ec14faf.png',
+            'descricao': 'Fachada de um edifício do INSA.',
+            'largura': 1133, 'altura': 383,
+        },
+        {
+            'arquivo': 'image-1088-3030790fd9cab9425c0c93a2b2407ca8.png',
+            'descricao': (
+                'Áreas de atuação do INSA: ciência e tecnologia de alimentos, '
+                'biodiversidade, desertificação, energia, gestão da informação '
+                'e popularização da ciência, recursos hídricos, sistemas de '
+                'produção animal e vegetal, solos e mineralogia e inovação.'
+            ),
+            'largura': 1088, 'altura': 562, 'conter': True,
+        },
+    ]
+    return render(request, 'pessoas/inicio.html', {'slides': slides})
