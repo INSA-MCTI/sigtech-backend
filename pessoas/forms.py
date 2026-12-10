@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from pessoas.models import Contato, Pessoa, Evento
+from pessoas.models import Contato, Evento, Pessoa
 
 
 # Estilo do formulário de login com Bootstrap 5
@@ -28,27 +28,26 @@ class LoginForm(forms.Form):
 
 
 class EventoForm(forms.ModelForm):
-
     dt_inicio = forms.DateTimeField(
-        label="Data/Hora Início",
-        input_formats=["%Y-%m-%dT%H:%M"],
+        label='Data/Hora Início',
+        input_formats=['%Y-%m-%dT%H:%M'],
         widget=forms.DateTimeInput(
-            format="%Y-%m-%dT%H:%M",
+            format='%Y-%m-%dT%H:%M',
             attrs={
-                "type": "datetime-local",
-                "class": "form-control",
+                'type': 'datetime-local',
+                'class': 'form-control',
             },
         ),
     )
 
     dt_fim = forms.DateTimeField(
-        label="Data/Hora Fim",
-        input_formats=["%Y-%m-%dT%H:%M"],
+        label='Data/Hora Fim',
+        input_formats=['%Y-%m-%dT%H:%M'],
         widget=forms.DateTimeInput(
-            format="%Y-%m-%dT%H:%M",
+            format='%Y-%m-%dT%H:%M',
             attrs={
-                "type": "datetime-local",
-                "class": "form-control",
+                'type': 'datetime-local',
+                'class': 'form-control',
             },
         ),
     )
@@ -57,28 +56,22 @@ class EventoForm(forms.ModelForm):
         model = Evento
 
         fields = [
-            "titulo",
-            "tipo",
-            "dt_inicio",
-            "dt_fim",
-            "geral",
-            "descricao",
+            'titulo',
+            'tipo',
+            'dt_inicio',
+            'dt_fim',
+            'geral',
+            'descricao',
         ]
 
         widgets = {
-            "titulo": forms.TextInput(
-                attrs={"class": "form-control"}
-            ),
-            "tipo": forms.Select(
-                attrs={"class": "form-select"}
-            ),
-            "geral": forms.CheckboxInput(
-                attrs={"class": "form-check-input"}
-            ),
-            "descricao": forms.Textarea(
+            'titulo': forms.TextInput(attrs={'class': 'form-control'}),
+            'tipo': forms.Select(attrs={'class': 'form-select'}),
+            'geral': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'descricao': forms.Textarea(
                 attrs={
-                    "class": "form-control",
-                    "rows": 4,
+                    'class': 'form-control',
+                    'rows': 4,
                 }
             ),
         }
@@ -86,13 +79,13 @@ class EventoForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
 
-        inicio = cleaned_data.get("dt_inicio")
-        fim = cleaned_data.get("dt_fim")
+        inicio = cleaned_data.get('dt_inicio')
+        fim = cleaned_data.get('dt_fim')
 
         if inicio and fim and fim < inicio:
             self.add_error(
-                "dt_fim",
-                "A data de término não pode ser anterior à data de início.",
+                'dt_fim',
+                'A data de término não pode ser anterior à data de início.',
             )
 
         return cleaned_data
@@ -173,7 +166,14 @@ class CadastroForm(forms.ModelForm):
 
     @staticmethod
     def _verifica_digitos_telefone(telefone):
-        if not telefone.isnumeric():
+        """
+        Usa um set por possuir complexidade O(1)
+        """
+        if (
+            not telefone.isacii()
+            or not telefone.isdigit()
+            or len(telefone) not in set(10, 11)
+        ):
             raise ValidationError('O número não é válido.')
 
     @staticmethod

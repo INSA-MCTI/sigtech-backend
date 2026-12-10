@@ -13,6 +13,7 @@ dependencies = [
 dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
+    "pytest-django>=4.14.0",
     "ruff>=0.17.1",
     "taskipy>=1.14.1",
 ]
@@ -32,6 +33,8 @@ quote-style = "single"
 
 [tool.pytest.ini_options]
 addopts = "-p no:warnings"
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
 
 [tool.taskipy.tasks]
 run = "python manage.py runserver"

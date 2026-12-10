@@ -5,16 +5,13 @@ from core.models import EntidadeBase
 
 
 class Evento(EntidadeBase):
-
     class TipoEvento(models.TextChoices):
         LICENCA = 'L', 'Licença'
         TREINAMENTO = 'T', 'Treinamento'
         FERIAS = 'F', 'Férias'
 
     titulo = models.CharField(max_length=100)
-    tipo = models.CharField(
-        max_length=1, choices=TipoEvento.choices  
-    )
+    tipo = models.CharField(max_length=1, choices=TipoEvento.choices)
     criador = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -26,6 +23,10 @@ class Evento(EntidadeBase):
     dt_fim = models.DateTimeField(verbose_name='Data Final')
     geral = models.BooleanField(default=False)
     descricao = models.TextField(blank=True)
+
+    def __str__(self):
+        return self.titulo
+
 
 class Contato(EntidadeBase):
     """
@@ -83,7 +84,14 @@ class Vinculo(EntidadeBase):
         max_length=1, choices=SituacaoVinculoEnum.choices
     )
     data_inicio = models.DateField()
-    data_fim = models.DateField()
+    # Permite deixar o vínculo em aberto
+    data_fim = models.DateField(blank=True, null=True)
+
+    def __str__(self) -> str:
+        """
+        Retorna a representação textual do vínculo.
+        """
+        return f'{self.pessoa.nome} - {self.get_tipo_vinculo_display()}'
 
 
 class TitulacaoEnum(models.TextChoices):
@@ -184,3 +192,6 @@ class Pessoa(EntidadeBase):
     sexo = models.CharField(
         max_length=1, choices=SexoEnum.choices, default=SexoEnum.OUTRO
     )
+
+    def __str__(self):
+        return self.nome

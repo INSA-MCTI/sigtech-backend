@@ -12,12 +12,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from pessoas.forms import CadastroForm, EventoForm, LoginForm
-from pessoas.models import Contato, Usuario, Evento
+from pessoas.models import Contato, Evento, Usuario
 
 User = get_user_model()
 
 
 def _gera_usuario(nome_completo):
+    """
+    Cria o nome de usuário no sistema: <nome>.<sobrenome>
+    """
     partes = nome_completo.strip().split()
 
     NUMERO_PARTES = 2
@@ -97,9 +100,14 @@ def agenda_usuario(request):
     )
     for evento in pagina:
         evento.pode_gerenciar = _pode_gerenciar_evento(request.user, evento)
-    return render(request, 'pessoas/agenda_usuario.html', {
-        'eventos': pagina, 'pagina': pagina,
-    })
+    return render(
+        request,
+        'pessoas/agenda_usuario.html',
+        {
+            'eventos': pagina,
+            'pagina': pagina,
+        },
+    )
 
 
 @login_required(login_url='pessoas:login')
@@ -111,16 +119,18 @@ def criar_evento(request):
             evento = form.save(commit=False)
             evento.criador = request.user
             evento.save()
-            
-            messages.success(
-                request,
-                "Evento cadastrado com sucesso"
-            )
-            
+
+            messages.success(request, 'Evento cadastrado com sucesso')
+
             return redirect('pessoas:agenda_usuario')
-    return render(request, 'pessoas/criar_evento.html', {
-        'form': form, 'titulo': 'Novo evento',
-    })
+    return render(
+        request,
+        'pessoas/criar_evento.html',
+        {
+            'form': form,
+            'titulo': 'Novo evento',
+        },
+    )
 
 
 @login_required(login_url='pessoas:login')
@@ -136,9 +146,14 @@ def editar_evento(request, pk):
         form.save()
         messages.success(request, 'Evento atualizado com sucesso.')
         return redirect('pessoas:agenda_usuario')
-    return render(request, 'pessoas/criar_evento.html', {
-        'form': form, 'titulo': 'Editar evento',
-    })
+    return render(
+        request,
+        'pessoas/criar_evento.html',
+        {
+            'form': form,
+            'titulo': 'Editar evento',
+        },
+    )
 
 
 @login_required(login_url='pessoas:login')
@@ -191,22 +206,26 @@ def index_pessoas(request):
         {
             'arquivo': 'image-7924-5be4df8e86e0157a2af626abdf7ba702.jpeg',
             'descricao': 'Vista aérea do campus do INSA.',
-            'largura': 2045, 'altura': 498,
+            'largura': 2045,
+            'altura': 498,
         },
         {
             'arquivo': 'image-1133-2e637fa0be79bacc7a8fa3fb2ec14faf.png',
             'descricao': 'Fachada de um edifício do INSA.',
-            'largura': 1133, 'altura': 383,
+            'largura': 1133,
+            'altura': 383,
         },
         {
             'arquivo': 'image-1088-3030790fd9cab9425c0c93a2b2407ca8.png',
             'descricao': (
-                'Áreas de atuação do INSA: ciência e tecnologia de alimentos, '
-                'biodiversidade, desertificação, energia, gestão da informação '
-                'e popularização da ciência, recursos hídricos, sistemas de '
+                'Áreas de atuação do INSA: ciência e tecnologia de alimentos,'
+                'biodiversidade, desertificação, energia, gestão da informação'
+                'e popularização da ciência, recursos hídricos, sistemas de'
                 'produção animal e vegetal, solos e mineralogia e inovação.'
             ),
-            'largura': 1088, 'altura': 562, 'conter': True,
+            'largura': 1088,
+            'altura': 562,
+            'conter': True,
         },
     ]
     return render(request, 'pessoas/inicio.html', {'slides': slides})
