@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models
 
 from core.models import EntidadeBase
+from pessoas.validators import validar_cpf
 
 
 class Evento(EntidadeBase):
@@ -9,6 +10,14 @@ class Evento(EntidadeBase):
         LICENCA = 'L', 'Licença'
         TREINAMENTO = 'T', 'Treinamento'
         FERIAS = 'F', 'Férias'
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(dt_fim__gte=models.F('dt_inicio')),
+                name='evento_data_fim_maior_igual_inicio',
+            )
+        ]
 
     titulo = models.CharField(max_length=100)
     tipo = models.CharField(max_length=1, choices=TipoEvento.choices)
@@ -25,6 +34,7 @@ class Evento(EntidadeBase):
     descricao = models.TextField(blank=True)
 
     def __str__(self):
+        """Retorna a representação textual do evento."""
         return self.titulo
 
 
@@ -187,11 +197,16 @@ class Pessoa(EntidadeBase):
     """
 
     nome = models.CharField(max_length=255)
-    cpf = models.CharField(max_length=11, unique=True)
+    cpf = models.CharField(
+        max_length=11,
+        unique=True,
+        validators=[validar_cpf],
+    )
     data_nascimento = models.DateField()
     sexo = models.CharField(
         max_length=1, choices=SexoEnum.choices, default=SexoEnum.OUTRO
     )
 
     def __str__(self):
+        """Representação textual da pessoa."""
         return self.nome
