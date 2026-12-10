@@ -1,16 +1,12 @@
 from datetime import date, datetime
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from pessoas.models import (
-    Evento,
-    Pessoa,
-    SituacaoVinculoEnum,
-    Vinculo,
-)
+from pessoas.models import Evento, Pessoa, SituacaoVinculoEnum, Vinculo
 
 
 class VinculoTest(TestCase):
@@ -135,3 +131,92 @@ class EventoTest(TestCase):
         )
 
         assert str(evento) == 'Treinamento institucional'
+
+
+class PessoaTest(TestCase):
+    def setUp(self):
+        # objects.create não é usado ainda para permitir a validação do CPF
+        # antes de salvar no banco de dados
+        self.pessoa = Pessoa(
+            nome='João Silva',
+            cpf='12345678909',
+            data_nascimento=date(1990, 5, 10),
+            sexo='M',
+        )
+
+    def test_cpf_valido(self):
+        # Teste passa se nenhuma exceção for levantada
+        self.pessoa.full_clean()  # os campos do model
+
+    def test_cpf_tamanho_invalido(self):
+        self.pessoa.cpf = '123456789'
+
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_primeiro_digito_invalido(self):
+        self.pessoa.cpf = '12345678911'
+
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_segundo_digito_invalido(self):
+        self.pessoa.cpf = '12345678900'
+
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_com_letras(self):
+        self.pessoa.cpf = '123456789AB'
+
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_digitos_iguais(self):
+        self.pessoa.cpf = '11111111111'
+
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_duplicado_validacao(self):
+        self.pessoa.save()
+        outra_pessoa = Pessoa(
+            nome='José Souza',
+            cpf=self.pessoa.cpf,
+            data_nascimento=date(1992, 8, 15),
+            sexo='F',
+        )
+
+        with pytest.raises(ValidationError) as erro:
+            outra_pessoa.full_clean()  # validação antes de salvar
+        assert 'cpf' in erro.value.message_dict
+
+    def test_cpf_duplicado_bd(self):
+        self.pessoa.save()
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Pessoa.objects.create(
+                nome='Maria Souza',
+                cpf=self.pessoa.cpf,
+                data_nascimento=date(1992, 8, 15),
+                sexo='F',
+            )
+
+    def test_cpf_tamanho_excedido(self):
+        self.pessoa.cpf = '123456789091'
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'cpf' in erro.value.message_dict
+
+    def test_representacao_textual(self):
+        assert str(self.pessoa) == 'João Silva'
