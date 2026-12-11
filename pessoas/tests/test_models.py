@@ -6,7 +6,13 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from pessoas.models import Evento, Pessoa, SituacaoVinculoEnum, Vinculo
+from pessoas.models import (
+    Contato,
+    Evento,
+    Pessoa,
+    SituacaoVinculoEnum,
+    Vinculo,
+)
 
 
 class VinculoTest(TestCase):
@@ -244,3 +250,131 @@ class PessoaTest(TestCase):
         with pytest.raises(ValidationError) as erro:
             self.pessoa.full_clean()
         assert 'data_nascimento' in erro.value.message_dict
+
+
+class ContatoTest(TestCase):
+    def setUp(self):
+        self.pessoa = Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf='12345678909',
+            data_nascimento=date(1990, 5, 10),
+            sexo='F',
+        )
+
+        self.contato = Contato(
+            pessoa=self.pessoa,
+            telefone='83991234567',
+            email='maria@example.com',
+        )
+
+    def test_telefone_celular_valido(self):
+        self.contato.telefone = '83991234567'
+        self.contato.full_clean()
+        # Teste passa se nenhuma exceção for levantada
+
+    def test_telefone_fixo_valido(self):
+        self.contato.telefone = '8333211234'
+        self.contato.full_clean()
+
+    def test_telefone_tamanho_insuficiente(self):
+        self.contato.telefone = '8399123'
+        with pytest.raises(ValidationError) as erro:
+            self.contato.full_clean()
+
+        # Verificando se o erro é igual ao do código no validators
+        assert (
+            erro.value.error_dict['telefone'][0].code
+            == 'telefone_tamanho_invalido'
+        )
+
+    def test_telefone_tamanho_excedido(self):
+        self.contato.telefone = '839912346778983'
+        with pytest.raises(ValidationError) as erro:
+            self.contato.full_clean()
+
+        assert 'telefone' in erro.value.message_dict
+
+    def test_telefone_com_letras(self):
+        self.contato.telefone = '83991234ABCD'
+        with pytest.raises(ValidationError) as erro:
+            self.contato.full_clean()
+
+        assert (
+            erro.value.error_dict['telefone'][0].code
+            == 'telefone_digitos_invalidos'
+        )
+
+    def test_telefone_com_formatacao(self):
+        self.contato.telefone = '(83) 99123-4567'
+        with pytest.raises(ValidationError) as erro:
+            self.contato.full_clean()
+
+        assert 'telefone' in erro.value.message_dict
+
+    def test_telefone_duplicado_validacao(self):
+        self.contato.save()
+        outro_contato = Contato(
+            pessoa=self.pessoa,
+            telefone=self.contato.telefone,
+            email='outro@example.com',
+        )
+
+        with pytest.raises(ValidationError) as erro:
+            outro_contato.full_clean()
+
+        assert erro.value.error_dict['telefone'][0].code == 'unique'
+
+    def test_telefone_duplicado_bd(self):
+        self.contato.save()
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Contato.objects.create(
+                pessoa=self.pessoa,
+                telefone=self.contato.telefone,
+                email='outro@example.com',
+            )
+
+    def test_email_valido(self):
+        self.contato.email = 'maria@example.com'
+        self.contato.full_clean()
+
+    def test_email_invalido(self):
+        self.contato.email = 'mariaexample.com'
+
+        with pytest.raises(ValidationError) as erro:
+            self.contato.full_clean()
+
+        # O código invalid já é fornecido pelo Django
+        assert erro.value.error_dict['email'][0].code == 'invalid'
+
+    def test_email_duplicado_validacao(self):
+        self.contato.save()
+        outro_contato = Contato(
+            pessoa=self.pessoa,
+            telefone='83998765432',
+            email=self.contato.email,
+        )
+
+        with pytest.raises(ValidationError) as erro:
+            outro_contato.full_clean()
+
+        assert erro.value.error_dict['email'][0].code == 'unique'
+
+    def test_email_duplicado_bd(self):
+        self.contato.save()
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Contato.objects.create(
+                pessoa=self.pessoa,
+                telefone='83998765432',
+                email=self.contato.email,
+            )
+
+    def test_representacao_textual(self):
+        esperado = f'{self.pessoa.nome} - {self.contato.email}'
+
+        assert str(self.contato) == esperado
+
+    def test_exclusao_cascata(self):
+        self.contato.save()
+        contato_id = self.contato.pk
+        self.pessoa.delete()
+        assert not Contato.objects.filter(pk=contato_id).exists()

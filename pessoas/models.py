@@ -3,8 +3,10 @@ from django.db import models
 
 from core.models import EntidadeBase
 from pessoas.validators import (
+    RAMAL_TAMANHO_MAXIMO,
     validar_cpf,
     validar_data_nascimento,
+    validar_telefone,
 )
 
 
@@ -50,9 +52,22 @@ class Contato(EntidadeBase):
     pessoa = models.ForeignKey(
         'Pessoa', on_delete=models.CASCADE, related_name='contatos'
     )
-    telefone = models.CharField(max_length=11, unique=True)
-    ramal = models.CharField(max_length=10, blank=True, null=True)
+    telefone = models.CharField(
+        max_length=11, unique=True, validators=[validar_telefone]
+    )
+    ramal = models.CharField(
+        # Se o campo tiver vázio, validação não é executada
+        max_length=RAMAL_TAMANHO_MAXIMO,
+        blank=True,
+        null=True,
+    )
     email = models.EmailField(unique=True)
+
+    def __str__(self):
+        """
+        Retorna a representação textual do contato.
+        """
+        return f'{self.pessoa.nome} - {self.email}'
 
 
 class SituacaoVinculoEnum(models.TextChoices):

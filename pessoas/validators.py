@@ -6,6 +6,10 @@ from django.utils import timezone
 CPF_TAMANHO = 11
 CPF_LIMITE_RESTO = 2
 
+TELEFONE_TAMANHOS = (10, 11)
+
+RAMAL_TAMANHO_MAXIMO = 4
+
 
 def validar_cpf(cpf: str) -> None:
     """
@@ -53,4 +57,31 @@ def validar_data_nascimento(data_nascimento: date) -> None:
         raise ValidationError(
             'A data de nascimento não pode ser futura',
             code='data_nascimento_futura',
+        )
+
+
+def validar_telefone(telefone: str) -> None:
+    """
+    Valida o formato do número de telefone
+    """
+    if not telefone.isascii() or not telefone.isdigit():
+        raise ValidationError(
+            'O telefone deve conter apenas números.',
+            code='telefone_digitos_invalidos',
+        )
+    if len(telefone) not in TELEFONE_TAMANHOS:
+        raise ValidationError(
+            'O telefone deve ter 10 ou 11 dígitos.',
+            code='telefone_tamanho_invalido',
+        )
+
+
+def validar_ramal(ramal: str) -> None:
+    """
+    Valida o formato do ramal informado
+    """
+    if not ramal.isascii() or not ramal.isdigit():
+        raise ValidationError(
+            'O ramal deve conter apenas números.',
+            code='ramal_digitos_invalidos',
         )
