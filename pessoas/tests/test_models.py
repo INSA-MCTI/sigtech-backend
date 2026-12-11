@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -220,3 +220,27 @@ class PessoaTest(TestCase):
 
     def test_representacao_textual(self):
         assert str(self.pessoa) == 'João Silva'
+
+    def test_data_nascimento_passado(self):
+        self.pessoa.data_nascimento = (
+            # timedelta faz operação entre datas
+            timezone.localdate() - timedelta(days=365)
+        )
+        self.pessoa.full_clean()
+
+    def test_data_nascimento_atual(self):
+        self.pessoa.data_nascimento = timezone.localdate()
+        self.pessoa.full_clean()
+
+    def test_data_nascimento_futura(self):
+        self.pessoa.data_nascimento = timezone.localdate() + timedelta(days=1)
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+
+        assert 'data_nascimento' in erro.value.message_dict
+
+    def test_data_nascimento_nula(self):
+        self.pessoa.data_nascimento = None
+        with pytest.raises(ValidationError) as erro:
+            self.pessoa.full_clean()
+        assert 'data_nascimento' in erro.value.message_dict

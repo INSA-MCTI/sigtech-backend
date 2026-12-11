@@ -1,5 +1,6 @@
-from django.core.exceptions import ValidationError
 from datetime import date
+
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 CPF_TAMANHO = 11
@@ -7,11 +8,15 @@ CPF_LIMITE_RESTO = 2
 
 
 def validar_cpf(cpf: str) -> None:
-    """Valida o CPF fornecido."""
+    """
+    Valida o CPF fornecido.
+    """
 
     if len(cpf) != CPF_TAMANHO:
-        raise ValidationError('O CPF deve ter exatamente 11 dígitos.',
-                              code='cpf_tamanho_invalido')
+        raise ValidationError(
+            'O CPF deve ter exatamente 11 dígitos.',
+            code='cpf_tamanho_invalido',
+        )
 
     if not cpf.isascii() or not cpf.isdigit():
         raise ValidationError(
@@ -20,8 +25,10 @@ def validar_cpf(cpf: str) -> None:
         )
 
     if len(set(cpf)) == 1:
-        raise ValidationError('O CPF não pode ter todos os dígitos iguais.',
-                              code='cpf_digitos_iguais')
+        raise ValidationError(
+            'O CPF não pode ter todos os dígitos iguais.',
+            code='cpf_digitos_iguais',
+        )
 
     # Cálculo de digitos verificadores
     for tamanho in (9, 10):
@@ -32,8 +39,9 @@ def validar_cpf(cpf: str) -> None:
         resto = soma % 11
         digito = 0 if resto < CPF_LIMITE_RESTO else 11 - resto
         if int(cpf[tamanho]) != digito:
-            raise ValidationError('O CPF informado é inválido.',
-                                  code='cpf_invalido')
+            raise ValidationError(
+                'O CPF informado é inválido.', code='cpf_invalido'
+            )
 
 
 def validar_data_nascimento(data_nascimento: date) -> None:

@@ -2,7 +2,10 @@ from django.conf import settings
 from django.db import models
 
 from core.models import EntidadeBase
-from pessoas.validators import validar_cpf
+from pessoas.validators import (
+    validar_cpf,
+    validar_data_nascimento,
+)
 
 
 class Evento(EntidadeBase):
@@ -202,7 +205,7 @@ class Pessoa(EntidadeBase):
         unique=True,
         validators=[validar_cpf],
     )
-    data_nascimento = models.DateField()
+    data_nascimento = models.DateField(validators=[validar_data_nascimento])
     sexo = models.CharField(
         max_length=1, choices=SexoEnum.choices, default=SexoEnum.OUTRO
     )
