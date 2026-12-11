@@ -138,10 +138,8 @@ class EscolaridadeEnum(models.TextChoices):
     Enumeração para representar a escolaridade de uma pessoa.
     """
 
-    ENSINO_FUNDAMENTAL_COMPLETO = 'F', 'Fundamental Completo'
     ENSINO_MEDIO_COMPLETO = 'M', 'Médio Completo'
-    ENSINO_SUPERIOR_COMPLETO = 'S', 'Superior'
-    OUTROS = 'O', 'Outros'
+    ENSINO_SUPERIOR_COMPLETO = 'S', 'Superior Completo'
 
 
 class Endereco(EntidadeBase):
@@ -168,15 +166,59 @@ class Formacao(EntidadeBase):
     Modelo que representa a formação acadêmica de uma pessoa.
     """
 
-    pessoa = models.ForeignKey(
+    # Pessoa associada com o maior grau e titulação acadêmica
+    pessoa = models.OneToOneField(
         'Pessoa',
         on_delete=models.CASCADE,
-        related_name='formacoes',
+        related_name='formacao',
     )
     escolaridade = models.CharField(
         max_length=1, choices=EscolaridadeEnum.choices
     )
-    titulacao = models.CharField(max_length=1, choices=TitulacaoEnum.choices)
+    titulacao = models.CharField(
+        max_length=1, choices=TitulacaoEnum.choices, blank=True
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(escolaridade__in=EscolaridadeEnum.values)
+                    & (
+                        models.Q(titulacao='')
+                        | models.Q(
+                            titulacao=TitulacaoEnum.TECNICO,
+                            escolaridade__in=[
+                                EscolaridadeEnum.ENSINO_MEDIO_COMPLETO,
+                                EscolaridadeEnum.ENSINO_SUPERIOR_COMPLETO,
+                            ],
+                        )
+                        | models.Q(
+                            titulacao__in=[
+                                TitulacaoEnum.ESPECIALIZACAO,
+                                TitulacaoEnum.MESTRADO,
+                                TitulacaoEnum.DOUTORADO,
+                            ],
+                            escolaridade=(
+                                EscolaridadeEnum.ENSINO_SUPERIOR_COMPLETO
+                            ),
+                        )
+                    )
+                ),
+                name='formacao_escolaridade_titulacao_valida',
+            )
+        ]
+
+    def __str__(self) -> str:
+        """
+        Retorna a representação textual da formação acadêmica
+        """
+
+        escolaridade = self.get_escolaridade_display()
+        if self.titulacao:
+            titulacao = self.get_titulacao_display()
+            return f'{self.pessoa.nome} - {escolaridade} - {titulacao}'
+        return f'{self.pessoa.nome} - {escolaridade}'
 
 
 class SexoEnum(models.TextChoices):

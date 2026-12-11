@@ -8,9 +8,12 @@ from django.utils import timezone
 
 from pessoas.models import (
     Contato,
+    EscolaridadeEnum,
     Evento,
+    Formacao,
     Pessoa,
     SituacaoVinculoEnum,
+    TitulacaoEnum,
     Vinculo,
 )
 
@@ -378,3 +381,144 @@ class ContatoTest(TestCase):
         contato_id = self.contato.pk
         self.pessoa.delete()
         assert not Contato.objects.filter(pk=contato_id).exists()
+
+
+class FormacaoTest(TestCase):
+    def setUp(self):
+        self.pessoa = Pessoa.objects.create(
+            nome='Carlos Souza',
+            cpf='12345678909',
+            data_nascimento=date(1985, 3, 15),
+            sexo='M',
+        )
+
+        self.formacao = Formacao(
+            pessoa=self.pessoa,
+            escolaridade=EscolaridadeEnum.ENSINO_SUPERIOR_COMPLETO,
+            titulacao=TitulacaoEnum.MESTRADO,
+        )
+
+    def test_medio_sem_titulacao(self):
+        self.formacao.escolaridade = EscolaridadeEnum.ENSINO_MEDIO_COMPLETO
+        self.formacao.titulacao = ''
+        self.formacao.full_clean()
+
+    def test_medio_com_tecnico(self):
+        self.formacao_escolaridade = EscolaridadeEnum.ENSINO_MEDIO_COMPLETO
+        self.formacao.titulacao = TitulacaoEnum.TECNICO
+        self.formacao.full_clean()
+
+    def test_superior_sem_titulacao(self):
+        self.formacao.titulacao = ''
+        self.formacao.full_clean()
+
+    def test_superior_com_mestrado(self):
+        self.formacao.full_clean()
+
+    def test_superior_com_tecnico(self):
+        self.formacao.titulacao = TitulacaoEnum.TECNICO
+        self.formacao.full_clean()
+
+    def test_superior_com_especializacao(self):
+        self.formacao.titulacao = TitulacaoEnum.ESPECIALIZACAO
+        self.formacao.full_clean()
+
+    def test_superior_com_doutorado(self):
+        self.formacao.titulacao = TitulacaoEnum.DOUTORADO
+        self.formacao.full_clean()
+
+    def _verificar_titulacao_incompativel(self, titulacao):
+        self.formacao.escolaridade = EscolaridadeEnum.ENSINO_MEDIO_COMPLETO
+        self.formacao.titulacao = titulacao
+
+        with pytest.raises(ValidationError) as erro:
+            self.formacao.full_clean()
+
+        # O é usado para erros de validação no modelo como um todo
+        # e não somente em um dos campos do modelo
+        assert '__all__' in erro.value.message_dict
+
+    def test_medio_com_especializacao(self):
+        self._verificar_titulacao_incompativel(TitulacaoEnum.ESPECIALIZACAO)
+
+    def test_medio_com_mestrado(self):
+        self._verificar_titulacao_incompativel(TitulacaoEnum.MESTRADO)
+
+    def test_medio_com_doutorado(self):
+        self._verificar_titulacao_incompativel(TitulacaoEnum.DOUTORADO)
+
+    def test_escolaridade_invalida(self):
+        self.formacao.escolaridade = 'X'
+
+        with pytest.raises(ValidationError) as erro:
+            self.formacao.full_clean()
+
+        # Código invalid_choice já é fornecido pelo próprio Django
+        assert (
+            erro.value.error_dict['escolaridade'][0].code == 'invalid_choice'
+        )
+
+    def test_titulacao_invalida(self):
+        self.formacao.titulacao = 'X'
+
+        with pytest.raises(ValidationError) as erro:
+            self.formacao.full_clean()
+
+        assert erro.value.error_dict['titulacao'][0].code == 'invalid_choice'
+
+    def test_escolaridade_obrigatoria(self):
+        self.formacao.escolaridade = ''
+
+        with pytest.raises(ValidationError) as erro:
+            self.formacao.full_clean()
+
+        # Código blank indica que o campo não permite valores vazios
+        assert erro.value.error_dict['escolaridade'][0].code == 'blank'
+
+    def test_titulacao_incompativel_bd(self):
+        self.formacao.escolaridade = EscolaridadeEnum.ENSINO_MEDIO_COMPLETO
+        self.formacao.titulacao = TitulacaoEnum.DOUTORADO
+        with pytest.raises(IntegrityError), transaction.atomic():
+            self.formacao.save()
+
+    def test_formacao_duplicada_validacao(self):
+        self.formacao.save()
+
+        outra_formacao = Formacao(
+            pessoa=self.pessoa,
+            escolaridade=EscolaridadeEnum.ENSINO_MEDIO_COMPLETO,
+            titulacao=TitulacaoEnum.TECNICO,
+        )
+        with pytest.raises(ValidationError) as erro:
+            outra_formacao.full_clean()
+
+        assert erro.value.error_dict['pessoa'][0].code == 'unique'
+
+    def test_formacao_duplicada_bd(self):
+        self.formacao.save()
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Formacao.objects.create(
+                pessoa=self.pessoa,
+                escolaridade=EscolaridadeEnum.ENSINO_MEDIO_COMPLETO,
+                titulacao=TitulacaoEnum.TECNICO,
+            )
+
+    def test_representacao_textual_com_titulacao(self):
+        esperado = 'Carlos Souza - Superior Completo - Mestrado'
+
+        assert str(self.formacao) == esperado
+
+    def test_representacao_textual_sem_titulacao(self):
+        self.formacao.titulacao = ''
+
+        esperado = 'Carlos Souza - Superior Completo'
+        assert str(self.formacao) == esperado
+
+    def test_exclusao_em_cascata(self):
+        self.formacao.save()
+
+        formacao_id = self.formacao.pk
+        self.pessoa.delete()
+
+        assert not Formacao.objects.filter(pk=formacao_id).exists()
