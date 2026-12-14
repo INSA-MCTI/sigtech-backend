@@ -4,6 +4,7 @@ from django.db import models
 from core.models import EntidadeBase
 from pessoas.validators import (
     RAMAL_TAMANHO_MAXIMO,
+    validar_cep,
     validar_cpf,
     validar_data_nascimento,
     validar_telefone,
@@ -142,23 +143,88 @@ class EscolaridadeEnum(models.TextChoices):
     ENSINO_SUPERIOR_COMPLETO = 'S', 'Superior Completo'
 
 
+class EstadoEnum(models.TextChoices):
+    """Enumeração dos estados do Brasil"""
+
+    ACRE = 'AC', 'Acre'
+    ALAGOAS = 'AL', 'Alagoas'
+    AMAPA = 'AP', 'Amapá'
+    AMAZONAS = 'AM', 'Amazonas'
+    BAHIA = 'BA', 'Bahia'
+    CEARA = 'CE', 'Ceará'
+    DISTRITO_FEDERAL = 'DF', 'Distrito Federal'
+    ESPIRITO_SANTO = 'ES', 'Espírito Santo'
+    GOIAS = 'GO', 'Goiás'
+    MARANHAO = 'MA', 'Maranhão'
+    MATO_GROSSO = 'MT', 'Mato Grosso'
+    MATO_GROSSO_DO_SUL = 'MS', 'Mato Grosso do Sul'
+    MINAS_GERAIS = 'MG', 'Minas Gerais'
+    PARA = 'PA', 'Pará'
+    PARAIBA = 'PB', 'Paraíba'
+    PARANA = 'PR', 'Paraná'
+    PERNAMBUCO = 'PE', 'Pernambuco'
+    PIAUI = 'PI', 'Piauí'
+    RIO_DE_JANEIRO = 'RJ', 'Rio de Janeiro'
+    RIO_GRANDE_DO_NORTE = 'RN', 'Rio Grande do Norte'
+    RIO_GRANDE_DO_SUL = 'RS', 'Rio Grande do Sul'
+    RONDONIA = 'RO', 'Rondônia'
+    RORAIMA = 'RR', 'Roraima'
+    SANTA_CATARINA = 'SC', 'Santa Catarina'
+    SAO_PAULO = 'SP', 'São Paulo'
+    SERGIPE = 'SE', 'Sergipe'
+    TOCANTINS = 'TO', 'Tocantins'
+
+
 class Endereco(EntidadeBase):
     """
     Modelo que representa um endereço.
     """
 
-    pessoa = models.ForeignKey(
-        'Pessoa',
-        on_delete=models.CASCADE,
-        related_name='enderecos',
+    pessoa = models.OneToOneField(
+        'Pessoa', on_delete=models.CASCADE, related_name='endereco'
     )
-    cep = models.CharField(max_length=8)
+
+    cep = models.CharField(
+        max_length=8,
+        validators=[validar_cep],
+    )
     logradouro = models.CharField(max_length=255)
     numero = models.CharField(max_length=10)
-    complemento = models.CharField(max_length=255, blank=True, null=True)
+    complemento = models.CharField(
+        max_length=255,
+        blank=True,
+    )
     bairro = models.CharField(max_length=100)
     cidade = models.CharField(max_length=100)
-    estado = models.CharField(max_length=2)
+    estado = models.CharField(
+        max_length=2,
+        choices=EstadoEnum.choices,
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    estado__in=EstadoEnum.values,
+                ),
+                name='endereco_estado_valido',
+            ),
+            models.CheckConstraint(
+                # Garante o formato do CEP no banco de dados
+                condition=(
+                    models.Q(cep__regex=r'^[0-9]{8}$')
+                    & ~models.Q(cep__regex=r'[^0-9]')
+                ),
+                name='endereco_cep_valido',
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Retorna a representação textual do endereço."""
+
+        return (
+            f'{self.logradouro}, {self.numero} - {self.cidade}/{self.estado}'
+        )
 
 
 class Formacao(EntidadeBase):
@@ -179,6 +245,7 @@ class Formacao(EntidadeBase):
         max_length=1, choices=TitulacaoEnum.choices, blank=True
     )
 
+    # Classe interna de metadados
     class Meta:
         constraints = [
             models.CheckConstraint(

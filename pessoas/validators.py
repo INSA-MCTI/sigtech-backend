@@ -10,6 +10,8 @@ TELEFONE_TAMANHOS = (10, 11)
 
 RAMAL_TAMANHO_MAXIMO = 4
 
+CEP_TAMANHO = 8
+
 
 def validar_cpf(cpf: str) -> None:
     """
@@ -84,4 +86,20 @@ def validar_ramal(ramal: str) -> None:
         raise ValidationError(
             'O ramal deve conter apenas números.',
             code='ramal_digitos_invalidos',
+        )
+
+
+def validar_cep(cep: str) -> None:
+    """Valida o formato do CEP"""
+
+    if not cep.isascii() or not cep.isdigit():
+        raise ValidationError(
+            'O CEP deve conter apenas números.',
+            code='cep_digitos_invalidos',
+        )
+
+    if len(cep) != CEP_TAMANHO:
+        raise ValidationError(
+            'O CEP deve ter exatamente 8 digitos.',
+            code='cep_tamanho_invalido',
         )

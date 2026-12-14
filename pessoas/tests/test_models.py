@@ -8,7 +8,9 @@ from django.utils import timezone
 
 from pessoas.models import (
     Contato,
+    Endereco,
     EscolaridadeEnum,
+    EstadoEnum,
     Evento,
     Formacao,
     Pessoa,
@@ -522,3 +524,165 @@ class FormacaoTest(TestCase):
         self.pessoa.delete()
 
         assert not Formacao.objects.filter(pk=formacao_id).exists()
+
+
+class EnderecoTest(TestCase):
+    def setUp(self):
+        self.pessoa = Pessoa.objects.create(
+            nome='Carlos Souza',
+            cpf='12345678909',
+            data_nascimento=date(1990, 5, 10),
+        )
+
+        self.endereco = Endereco(
+            pessoa=self.pessoa,
+            cep='58400123',
+            logradouro='Rua 13 de maio',
+            numero='123',
+            complemento='Apartamento 102',
+            bairro='Centro',
+            cidade='Campina Grande',
+            estado=EstadoEnum.PARAIBA,
+        )
+
+    def test_cep_valido(self):
+        self.endereco.full_clean()
+
+    def test_cep_iniciado_zeros(self):
+        self.endereco.cep = '00321567'
+        self.endereco.full_clean()
+
+    def test_cep_invalido_bd(self):
+        ceps_invalidos = ['5840012', '5840012345', '5840012A']
+        for cep in ceps_invalidos:
+            with self.subTest(cep=cep):
+                self.endereco.cep = cep
+                with pytest.raises(IntegrityError), transaction.atomic():
+                    self.endereco.save()
+
+    def test_cep_digitos_insuficientes(self):
+        self.endereco.cep = '5840012'
+
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert erro.value.error_dict['cep'][0].code == 'cep_tamanho_invalido'
+
+    def test_cep_digitos_excedentes(self):
+
+        self.endereco.cep = '5840012345'
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert 'cep' in erro.value.message_dict
+
+    def test_cep_com_letras(self):
+        self.endereco.cep = '5840012A'
+
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert erro.value.error_dict['cep'][0].code == 'cep_digitos_invalidos'
+
+    def test_cep_sem_digitos(self):
+        self.endereco.cep = ''
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        # Erro já do próprio Django
+        assert erro.value.error_dict['cep'][0].code == 'blank'
+
+    def test_cep_com_formatacao(self):
+        self.endereco.cep = '58400-123'
+
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert 'cep' in erro.value.message_dict
+
+    def test_estado_valido(self):
+        self.endereco.estado = EstadoEnum.PERNAMBUCO
+        self.endereco.full_clean()
+
+    def test_estado_invalido(self):
+        self.endereco.estado = 'XX'
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert erro.value.error_dict['estado'][0].code == 'invalid_choice'
+
+    def test_estado_invalido_bd(self):
+        self.endereco.estado = 'XX'
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            self.endereco.save()
+
+    def test_complemento_opcional(self):
+        self.endereco.complemento = ''
+        self.endereco.full_clean()
+        self.endereco.save()
+        self.endereco.refresh_from_db()
+        assert self.endereco.complemento is not None
+        assert not self.endereco.complemento
+
+    # VERIFICAR NOVAMENTE
+    def _verifica_campo_obrigatorio(self, campo: str):
+        setattr(self.endereco, campo, '')
+        with pytest.raises(ValidationError) as erro:
+            self.endereco.full_clean()
+
+        assert erro.value.error_dict[campo][0].code == 'blank'
+
+    def test_campos_obrigatorios(self):
+        campos = ['logradouro', 'numero', 'bairro', 'cidade']
+        for campo in campos:
+            with self.subTest(campo=campo):
+                self._verifica_campo_obrigatorio(campo)
+
+    # Valida o campo e verifica no banco de dados
+    def test_endereco_sem_numero(self):
+        self.endereco.numero = 'S/N'
+        self.endereco.full_clean()
+        self.endereco.save()
+        self.endereco.refresh_from_db()
+
+        assert self.endereco.numero == 'S/N'
+
+    def test_endereco_duplicado(self):
+        self.endereco.save()
+        outro_endereco = Endereco(
+            pessoa=self.pessoa,
+            cep='58400234',
+            logradouro='Rua das Flores',
+            numero='456',
+            bairro='Centro',
+            cidade='Campina Grande',
+            estado=EstadoEnum.PARAIBA,
+        )
+        with pytest.raises(ValidationError) as erro:
+            outro_endereco.full_clean()
+
+        assert erro.value.error_dict['pessoa'][0].code == 'unique'
+
+    def test_endereco_duplicado_bd(self):
+        self.endereco.save()
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Endereco.objects.create(
+                pessoa=self.pessoa,
+                cep='58400234',
+                logradouro='Rua das Flores',
+                numero='456',
+                bairro='Centro',
+                cidade='Campina Grande',
+                estado=EstadoEnum.PARAIBA,
+            )
+
+    def test_representacao_textual(self):
+        esperado = 'Rua 13 de maio, 123 - Campina Grande/PB'
+        assert str(self.endereco) == esperado
+
+    def test_exclusao_cascata(self):
+        self.endereco.save()
+        endereco_id = self.endereco.pk
+        self.pessoa.delete()
+        assert not Endereco.objects.filter(pk=endereco_id).exists()
