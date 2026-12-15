@@ -305,7 +305,7 @@ class Usuario(EntidadeBase):
 
     pessoa = models.OneToOneField(
         'Pessoa',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='usuario',
     )
 
@@ -313,9 +313,14 @@ class Usuario(EntidadeBase):
     # associada
     conta = models.OneToOneField(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='perfil_usuario',
     )
+
+    def __str__(self) -> str:
+        """Retorna a representação textual do usuário."""
+
+        return f'{self.pessoa.nome} - {self.conta.get_username()}'
 
 
 class Pessoa(EntidadeBase):

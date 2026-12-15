@@ -1,8 +1,10 @@
 from datetime import date, datetime, timedelta
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
@@ -16,6 +18,7 @@ from pessoas.models import (
     Pessoa,
     SituacaoVinculoEnum,
     TitulacaoEnum,
+    Usuario,
     Vinculo,
 )
 
@@ -686,3 +689,22 @@ class EnderecoTest(TestCase):
         endereco_id = self.endereco.pk
         self.pessoa.delete()
         assert not Endereco.objects.filter(pk=endereco_id).exists()
+
+
+class UsuarioTest(TestCase):
+    def setUp(self):
+        self.pessoa = Pessoa.objects.create(
+            nome='Carlos Souza',
+            cpf='12345678909',
+            data_nascimento=date(1990, 5, 10),
+        )
+
+        self.conta = get_user_model().objects.create_user(
+            username='carlos.souza',
+            password='SenhaTeste123!',
+        )
+
+        self.usuario = Usuario(
+            pessoa=self.pessoa,
+            conta=self.conta,
+        )
