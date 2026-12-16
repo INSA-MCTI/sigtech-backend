@@ -36,9 +36,16 @@ addopts = "-p no:warnings"
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 
+[tool.coverage.run]
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/tests.py",
+]
+
 [tool.taskipy.tasks]
 run = "python manage.py runserver"
-test = "pytest -s -x --cov=config --cov-report=term-missing -vv"
+test = "pytest -s -x --cov=config --cov=pessoas --cov=core --cov=contratos --cov-report=term-missing -vv"
 pre_test = "task lint"
 post_test = "coverage report"
 superuser = "python manage.py createsuperuser"

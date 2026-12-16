@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
@@ -708,3 +708,166 @@ class UsuarioTest(TestCase):
             pessoa=self.pessoa,
             conta=self.conta,
         )
+
+    def test_usuario_valido(self):
+        self.usuario.full_clean()
+        self.usuario.save()
+
+        assert self.usuario.pk is not None
+
+    def test_pessoa_sem_conta(self):
+        assert not Usuario.objects.filter(
+            pessoa=self.pessoa,
+        ).exists()
+
+    def test_pessoa_duplicada(self):
+        self.usuario.save()
+        outra_conta = get_user_model().objects.create_user(
+            username='outra.conta',
+            password='SenhaTeste123!',
+        )
+        outro_usuario = Usuario(
+            pessoa=self.pessoa,
+            conta=outra_conta,
+        )
+        with pytest.raises(ValidationError) as erro:
+            outro_usuario.full_clean()
+        assert erro.value.error_dict['pessoa'][0].code == 'unique'
+
+    def test_pessoa_duplicada_bd(self):
+        self.usuario.save()
+        outra_conta = get_user_model().objects.create_user(
+            username='outra.conta',
+            password='SenhaTeste123!',
+        )
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Usuario.objects.create(pessoa=self.pessoa, conta=outra_conta)
+
+    def test_conta_duplicada_validacao(self):
+        self.usuario.save()
+
+        outra_pessoa = Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf='52998224725',
+            data_nascimento=date(1995, 6, 15),
+        )
+
+        outro_usuario = Usuario(
+            pessoa=outra_pessoa,
+            conta=self.conta,
+        )
+
+        with pytest.raises(ValidationError) as erro:
+            outro_usuario.full_clean()
+
+        assert erro.value.error_dict['conta'][0].code == 'unique'
+
+    def test_conta_duplicada_bd(self):
+        self.usuario.save()
+
+        outra_pessoa = Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf='52998224725',
+            data_nascimento=date(1995, 6, 15),
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Usuario.objects.create(pessoa=outra_pessoa, conta=self.conta)
+
+    def test_exclusao_pessoa_protegida(self):
+        self.usuario.save()
+
+        with pytest.raises(ProtectedError):
+            self.pessoa.delete()
+
+        assert Pessoa.objects.filter(pk=self.pessoa.pk).exists()
+
+    def test_exclusao_conta_protegida(self):
+        self.usuario.save()
+
+        with pytest.raises(ProtectedError):
+            self.conta.delete()
+
+        assert get_user_model().objects.filter(pk=self.pessoa.pk).exists()
+
+    def test_desativacao_conta(self):
+        self.usuario.save()
+
+        self.conta.is_active = False
+        self.conta.save(update_fields=['is_active'])
+        self.conta.refresh_from_db()
+
+        assert not self.conta.is_active
+        assert Usuario.objects.filter(pk=self.usuario.pk).exists()
+
+    def test_autenticacao_conta_desativada(self):
+        self.usuario.save()
+        self.conta.is_active = False
+
+        self.conta.save(update_fields=['is_active'])
+
+        resultado = authenticate(
+            username=self.conta.get_username(), password='SenhaTeste123!'
+        )
+
+        assert resultado is None
+
+    def test_reativacao_conta(self):
+        self.usuario.save()
+        self.conta.is_active = False
+        self.conta.save(update_fields=['is_active'])
+
+        self.conta.is_active = True
+        self.conta.save(update_fields=['is_active'])
+        self.conta.refresh_from_db()
+
+        resultado = authenticate(
+            username=self.conta.get_username(),
+            password='SenhaTeste123!',
+        )
+
+        assert self.conta.is_active
+        assert resultado == self.conta
+
+    def test_preservacao_pessoa_ao_excluir_usuario(self):
+        self.usuario.save()
+
+        usuario_id = self.usuario.pk
+        pessoa_id = self.pessoa.pk
+        conta_id = self.conta.pk
+
+        self.usuario.delete()
+
+        assert not Usuario.objects.filter(pk=usuario_id).exists()
+        assert Pessoa.objects.filter(pk=pessoa_id).exists()
+        assert get_user_model().objects.filter(pk=conta_id).exists()
+
+    def test_preservacao_historico_funcional(self):
+        self.usuario.save()
+
+        vinculo = Vinculo.objects.create(
+            pessoa=self.pessoa,
+            tipo_vinculo='S',
+            situacao=SituacaoVinculoEnum.INATIVO,
+            data_inicio=date(2020, 1, 10),
+            data_fim=date(2025, 12, 10),
+        )
+
+        self.conta.is_active = False
+        self.conta.save(update_fields=['is_active'])
+        self.conta.refresh_from_db()
+
+        assert not self.conta.is_active
+        assert Pessoa.objects.filter(pk=self.pessoa.pk).exists()
+        assert Usuario.objects.filter(pk=self.usuario.pk).exists()
+        assert Vinculo.objects.filter(pk=vinculo.pk).exists()
+
+        vinculo.refresh_from_db()
+
+        assert vinculo.situacao == SituacaoVinculoEnum.INATIVO
+        assert vinculo.data_inicio == date(2020, 1, 10)
+        assert vinculo.data_fim == date(2025, 12, 10)
+
+    def test_representacao_textual(self):
+        esperado = 'Carlos Souza - carlos.souza'
+        assert str(self.usuario) == esperado
