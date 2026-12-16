@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
@@ -11,6 +12,12 @@ TELEFONE_TAMANHOS = (10, 11)
 RAMAL_TAMANHO_MAXIMO = 4
 
 CEP_TAMANHO = 8
+
+LOGIN_TAMANHO_MAXIMO = (
+    get_user_model()
+    ._meta.get_field(get_user_model().USERNAME_FIELD)
+    .max_length
+)
 
 
 def validar_cpf(cpf: str) -> None:

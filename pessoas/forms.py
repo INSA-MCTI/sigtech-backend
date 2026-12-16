@@ -2,13 +2,18 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from pessoas.models import Contato, Evento, Pessoa
+from pessoas.validators import LOGIN_TAMANHO_MAXIMO
 
 
 # Estilo do formulário de login com Bootstrap 5
 class LoginForm(forms.Form):
+    """
+    Formulário de autenticação de usuário
+    """
+
     login = forms.CharField(
         label='Login',
-        max_length=20,
+        max_length=LOGIN_TAMANHO_MAXIMO,
         widget=forms.TextInput(
             attrs={
                 'class': 'form-control',
@@ -18,6 +23,7 @@ class LoginForm(forms.Form):
     )
     senha = forms.CharField(
         label='Senha',
+        strip=True,
         widget=forms.PasswordInput(
             attrs={
                 'class': 'form-control',
