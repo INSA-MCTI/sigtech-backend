@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 
+import pytest
 from django.test import SimpleTestCase, TestCase
 
 from pessoas.forms import CadastroForm, LoginForm
-from pessoas.models import Contato, Pessoa
+from pessoas.models import Contato, Pessoa, SexoEnum
 from pessoas.validators import LOGIN_TAMANHO_MAXIMO
 
 
@@ -357,3 +358,155 @@ class CadastroFormSenhaTest(CadastroFormBase):
             'senha',
             'password_too_similar',
         )
+
+
+class CadastroFormDadosPessoaisTest(CadastroFormBase):
+    def test_nome_valido(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['nome'] == 'Carlos Souza'
+
+    def test_nome_obrigatorio(self):
+        self.dados['nome'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('nome', 'required')
+
+    def test_nome_incompleto(self):
+        self.dados['nome'] = 'Carlos'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('nome', 'nome_incompleto')
+
+    def test_nome_normalizado(self):
+        self.dados['nomes'] = ' Carlos  Souza  '
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['nome'] == 'Carlos Souza'
+
+    def test_nome_tamanho_excedido(self):
+        self.dados['nome'] = 'a' * 250 + ' Souza'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('nome', 'max_length')
+
+    def test_cpf_valido(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['cpf'] == '12345678909'
+
+    def test_cpf_invalido(self):
+        self.dados['cpf'] = '12345678911'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('cpf')
+
+    def test_cpf_obrigatorio(self):
+        self.dados['cpf'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('cpf', 'required')
+
+    def test_cpf_duplicado(self):
+        Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf=self.dados['cpf'],
+            data_nascimento=date(1995, 5, 10),
+            sexo='F',
+        )
+
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('cpf', 'unique')
+
+    def test_data_nascimento_valida(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['data_nascimento'] == date(1990, 5, 10)
+
+    def test_data_nascimento_futura(self):
+        data_futura = date.today() + timedelta(days=1)
+        self.dados['data_nascimento'] = data_futura.isoformat()
+
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('data_nascimento')
+
+    def test_data_nascimento_obrigatoria(self):
+        self.dados['data_nascimento'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('data_nascimento', 'required')
+
+    def test_data_nasciment_formato_invalido(self):
+        self.dados['data_nascimento'] = 'data-invalida'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('data_nascimento', 'invalid')
+
+    def test_sexo_valido(self):
+        for sexo in SexoEnum.values:
+            with self.subTest(sexo=sexo):
+                self.dados['sexo'] = sexo
+
+                formulario = CadastroForm(data=self.dados)
+                assert formulario.is_valid(), formulario.errors
+                assert formulario.cleaned_data['sexo'] == sexo
+
+    def test_sexo_invalido(self):
+        self.dados['sexo'] = '?'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('sexo', 'invalid_choice')
+
+    def test_sexo_obrigatorio(self):
+        self.dados['sexo'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('sexo', 'required')
+
+
+class CadastroFormIntegracaoTest(CadastroFormBase):
+    def test_salvar_pessoa(self):
+        self.dados['nome'] = '  Carlos   Souza  '
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+
+        pessoa = formulario.save()
+        pessoa.refresh_from_db()
+
+        assert pessoa.nome == 'Carlos Souza'
+        assert pessoa.cpf == '12345678909'
+        assert pessoa.data_nascimento == date(1990, 5, 10)
+        assert pessoa.sexo == 'M'
+
+    def test_salvar_sem_commit(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        pessoa = formulario.save(commit=False)
+        assert pessoa.pk is None
+        assert not Pessoa.objects.filter(cpf=self.dados['cpf']).exists()
+
+    def test_formulario_invalido_nao_salva(self):
+        self.dados['email'] = 'carlos.souza@gmail.com'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        with pytest.raises(ValueError, match="didn't validate"):
+            formulario.save()
+
+        assert not Pessoa.objects.filter(cpf=self.dados['cpf']).exists()
+
+    def test_multiplos_campos_invalidos(self):
+        self.dados['nome'] = 'Carlos'
+        self.dados['cpf'] = '12345678911'
+        self.dados['email'] = 'carlos.souza@gmail.com'
+        self.dados['telefone'] = '123'
+
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert set(formulario.errors) == {
+            'nome',
+            'cpf',
+            'email',
+            'telefone',
+        }

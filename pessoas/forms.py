@@ -7,6 +7,7 @@ from pessoas.models import Contato, Evento, Pessoa
 from pessoas.validators import (
     DOMINIO_EMAIL_INSTITUCIONAL,
     LOGIN_TAMANHO_MAXIMO,
+    NOME_MINIMO_PARTES,
     validar_telefone,
 )
 
@@ -89,18 +90,21 @@ class EventoForm(forms.ModelForm):
         }
 
     def clean(self):
-        cleaned_data = super().clean()
+        dados = super().clean()
 
-        inicio = cleaned_data.get('dt_inicio')
-        fim = cleaned_data.get('dt_fim')
+        inicio = dados.get('dt_inicio')
+        fim = dados.get('dt_fim')
 
         if inicio and fim and fim < inicio:
             self.add_error(
                 'dt_fim',
-                'A data de término não pode ser anterior à data de início.',
+                ValidationError(
+                    'A data de término não pode ser anterior à data de início.',
+                    code='evento_data_fim_anterior'
+                )
             )
 
-        return cleaned_data
+        return dados
 
 
 class CadastroForm(forms.ModelForm):
@@ -176,6 +180,16 @@ class CadastroForm(forms.ModelForm):
             ),
             'sexo': forms.Select(attrs={'class': 'form-select'}),
         }
+
+    def clean_nome(self):
+        partes = self.cleaned_data['nome'].split()
+
+        if len(partes) < NOME_MINIMO_PARTES:
+            raise ValidationError(
+                'Informe o nome e pelo menos um sobrenome',
+                code='nome_incompleto',
+            )
+        return ' '.join(partes)
 
     def clean(self):
         dados = super().clean()
