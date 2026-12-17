@@ -1,4 +1,6 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from pessoas.models import Contato, Evento, Pessoa
@@ -127,20 +129,24 @@ class CadastroForm(forms.ModelForm):
     )
     senha = forms.CharField(
         label='Senha',
+        strip=True,
         widget=forms.PasswordInput(
             attrs={
                 'class': 'form-control',
                 'placeholder': 'Digite sua senha',
+                'autocomplete': 'new-password',
             }
         ),
         min_length=8,
     )
     confirmar_senha = forms.CharField(
         label='Confirmar senha',
+        strip=True,
         widget=forms.PasswordInput(
             attrs={
                 'class': 'form-control',
                 'placeholder': 'Digite sua senha',
+                'autocomplete': 'new-password',
             }
         ),
         min_length=8,
@@ -173,14 +179,29 @@ class CadastroForm(forms.ModelForm):
 
     def clean(self):
         dados = super().clean()
-        senha_ = dados.get('senha')
+        senha = dados.get('senha')
         confirmar_senha_ = dados.get('confirmar_senha')
 
-        if senha_ and confirmar_senha_ and senha_ != confirmar_senha_:
+        if senha and confirmar_senha_ and senha != confirmar_senha_:
             self.add_error(
                 'confirmar_senha',
-                'As senhas digitadas não coincidem',
+                ValidationError(
+                    'As senhas digitadas não coincidem',
+                    code='senhas_diferentes',
+                ),
             )
+
+        if senha:
+            conta = get_user_model()(
+                first_name=dados.get('nome', ''),
+                email=dados.get('email', ''),
+            )
+
+            try:
+                validate_password(senha, user=conta)
+            except ValidationError as erro:
+                self.add_error('senha', erro)
+
         return dados
 
     @staticmethod

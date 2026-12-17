@@ -274,3 +274,86 @@ class CadastroFormEmailTest(CadastroFormBase):
         formulario = CadastroForm(data=self.dados)
         assert not formulario.is_valid()
         assert formulario.has_error('email', 'email_duplicado')
+
+
+class CadastroFormSenhaTest(CadastroFormBase):
+    def test_senhas_validas(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert (
+            formulario.cleaned_data['senha']
+            == formulario.cleaned_data['confirmar_senha']
+        )
+
+    def test_senha_obrigatoria(self):
+        self.dados['senha'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('senha', 'required')
+
+    def test_confirmacao_obrigatoria(self):
+        self.dados['confirmar_senha'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('confirmar_senha', 'required')
+
+    def test_senha_tamanho_insuficiente(self):
+        self.dados['senha'] = 'Abc123'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('senha', 'min_length')
+
+    def test_confirmacao_tamanho_insuficiente(self):
+        self.dados['confirmar_senha'] = 'Abc123'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('confirmar_senha', 'min_length')
+
+    def test_senhas_diferentes(self):
+        self.dados['confirmar_senha'] = 'OutraSenha456!'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error(
+            'confirmar_senha',
+            'senhas_diferentes',
+        )
+
+    def test_senhas_espacos_extremidades(self):
+        self.dados['senha'] = ' SenhaTeste123! '
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['senha'] == 'SenhaTeste123!'
+
+    def test_confirmacao_espacos_extremidades(self):
+        self.dados['confirmar_senha'] = ' SenhaTeste123! '
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['confirmar_senha'] == 'SenhaTeste123!'
+
+    def test_senha_comum(self):
+        self.dados['senha'] = 'password'
+        self.dados['confirmar_senha'] = 'password'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('senha', 'password_too_common')
+
+    def test_senha_exclusivamente_numerica(self):
+        self.dados['senha'] = '862097531'
+        self.dados['confirmar_senha'] = '8642097531'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error(
+            'senha',
+            'password_entirely_numeric',
+        )
+
+    def test_senha_semelhante_dados_pessoais(self):
+        self.dados['senha'] = 'Carlos Souza'
+        self.dados['confirmar_senha'] = 'Carlos Souza'
+        formulario = CadastroForm(data=self.dados)
+
+        assert not formulario.is_valid()
+        assert formulario.has_error(
+            'senha',
+            'password_too_similar',
+        )
