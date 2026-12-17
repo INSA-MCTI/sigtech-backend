@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from pessoas.models import Contato, Evento, Pessoa
-from pessoas.validators import LOGIN_TAMANHO_MAXIMO
+from pessoas.validators import LOGIN_TAMANHO_MAXIMO, validar_telefone
 
 
 # Estilo do formulário de login com Bootstrap 5
@@ -107,9 +107,15 @@ class CadastroForm(forms.ModelForm):
         )
     )
     telefone = forms.CharField(
+        label='Telefone',
         max_length=11,
         widget=forms.TextInput(
-            attrs={'class': 'form-control', 'placeholder': '(00) 00000-0000'}
+            attrs={
+                'class': 'form-control',
+                'placeholder': '(00) 00000-0000',
+                'inputmode': 'numeric',
+                'autocomplete': 'tel',
+            }
         ),
     )
     senha = forms.CharField(
@@ -171,27 +177,17 @@ class CadastroForm(forms.ModelForm):
         return dados
 
     @staticmethod
-    def _verifica_digitos_telefone(telefone):
-        """
-        Usa um set por possuir complexidade O(1)
-        """
-        if (
-            not telefone.isacii()
-            or not telefone.isdigit()
-            or len(telefone) not in set(10, 11)
-        ):
-            raise ValidationError('O número não é válido.')
-
-    @staticmethod
     def _verifica_existencia_telefone(telefone):
         if Contato.objects.filter(telefone=telefone).exists():
-            raise ValidationError('Número de Telefone já cadastrado.')
+            raise ValidationError(
+                'Número de Telefone já cadastrado.', code='telefone_duplicado'
+            )
 
     def clean_telefone(self):
-        telefone_digitado = self.cleaned_data.get('telefone').replace(' ', '')
-        self._verifica_digitos_telefone(telefone_digitado)
-        self._verifica_existencia_telefone(telefone_digitado)
-        return telefone_digitado
+        telefone = self.cleaned_data['telefone']
+        validar_telefone(telefone)
+        self._verifica_existencia_telefone(telefone)
+        return telefone
 
     @staticmethod
     def _verifica_padrao_email(email):

@@ -1,10 +1,13 @@
-from django.test import TestCase
+from datetime import date
 
-from pessoas.forms import LoginForm
+from django.test import SimpleTestCase, TestCase
+
+from pessoas.forms import CadastroForm, LoginForm
+from pessoas.models import Contato, Pessoa
 from pessoas.validators import LOGIN_TAMANHO_MAXIMO
 
 
-class LoginFormTest(TestCase):
+class LoginFormTest(SimpleTestCase):
     def setUp(self):
         self.dados = {
             'login': 'carlos.souza',
@@ -68,3 +71,96 @@ class LoginFormTest(TestCase):
 
         assert not formulario.is_valid()
         assert formulario.errors.as_data()['login'][0].code == 'max_length'
+
+
+class CadastroFormTest(TestCase):
+    def setUp(self):
+        self.dados = {
+            'nome': 'Carlos Souza',
+            'cpf': '12345678909',
+            'data_nascimento': '1990-05-10',
+            'sexo': 'M',
+            'email': 'carlos.souza@insa.gov.br',
+            'telefone': '83999999999',
+            'senha': 'SenhaTeste123!',
+            'confirmar_senha': 'SenhaTeste123!',
+        }
+
+    def test_telefone_celular_valido(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['telefone'] == '83999999999'
+
+    def test_telefone_fixo_valido(self):
+        self.dados['telefone'] = '8333334444'
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['telefone'] == '8333334444'
+
+    def test_telefone_tamanho_insuficiente(self):
+        self.dados['telefone'] = '839999999'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['telefone'][0].code
+            == 'telefone_tamanho_invalido'
+        )
+
+    def test_telefone_tamanho_excedido(self):
+        self.dados['telefone'] = '839999999999'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.errors.as_data()['telefone'][0].code == 'max_length'
+
+    def test_telefone_com_letras(self):
+        self.dados['telefone'] = '8399999abcd'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['telefone'][0].code
+            == 'telefone_digitos_invalidos'
+        )
+
+    def test_telefone_com_caracteres_especiais(self):
+        self.dados['telefone'] = '8399999-999'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['telefone'][0].code
+            == 'telefone_digitos_invalidos'
+        )
+
+    def test_telefone_contendo_espacos_internos(self):
+        self.dados['telefone'] = '83 99999999'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['telefone'][0].code
+            == 'telefone_digitos_invalidos'
+        )
+
+    def test_telefone_obrigatorio(self):
+        self.dados['telefone'] = ''
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.errors.as_data()['telefone'][0].code == 'required'
+
+    def test_telefone_duplicado(self):
+        pessoa = Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf='52998224725',
+            data_nascimento=date(1995, 5, 10),
+        )
+
+        Contato.objects.create(
+            pessoa=pessoa,
+            telefone=self.dados['telefone'],
+            email='maria.silva@insa.gov.br',
+        )
+
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['telefone'][0].code
+            == 'telefone_duplicado'
+        )
