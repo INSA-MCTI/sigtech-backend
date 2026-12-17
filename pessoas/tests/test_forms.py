@@ -73,7 +73,7 @@ class LoginFormTest(SimpleTestCase):
         assert formulario.errors.as_data()['login'][0].code == 'max_length'
 
 
-class CadastroFormTest(TestCase):
+class CadastroFormBase(TestCase):
     def setUp(self):
         self.dados = {
             'nome': 'Carlos Souza',
@@ -86,6 +86,8 @@ class CadastroFormTest(TestCase):
             'confirmar_senha': 'SenhaTeste123!',
         }
 
+
+class CadastroFormTelefoneTest(CadastroFormBase):
     def test_telefone_celular_valido(self):
         formulario = CadastroForm(data=self.dados)
         assert formulario.is_valid(), formulario.errors
@@ -164,3 +166,111 @@ class CadastroFormTest(TestCase):
             formulario.errors.as_data()['telefone'][0].code
             == 'telefone_duplicado'
         )
+
+
+class CadastroFormEmailTest(CadastroFormBase):
+    def test_email_institucional_valido(self):
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['email'] == 'carlos.souza@insa.gov.br'
+
+    def test_email_obrigatorio(self):
+        self.dados['email'] = ''
+        formulario = CadastroForm(data=self.dados)
+
+        assert not formulario.is_valid()
+        assert formulario.errors.as_data()['email'][0].code == 'required'
+
+    def test_email_formato_invalido(self):
+        self.dados['email'] = 'carlos.souza'
+        formulario = CadastroForm(data=self.dados)
+
+        assert not formulario.is_valid()
+        assert formulario.errors.as_data()['email'][0].code == 'invalid'
+
+    def test_email_dominio_externo(self):
+        self.dados['email'] = 'carlos.souza@gmail.com'
+        formulario = CadastroForm(data=self.dados)
+
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['email'][0].code
+            == 'email_dominio_invalido'
+        )
+
+    def test_email_tamanho_excedido(self):
+        self.dados['email'] = 'a' * 243 + '@insa.gov.br'
+
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('email', 'max_length')
+
+    def test_email_dominio_semelhante(self):
+        self.dados['email'] = 'carlos.souza@falsoinsa.gov.br'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['email'][0].code
+            == 'email_dominio_invalido'
+        )
+
+    def test_email_dominio_sufixo_adicional(self):
+        self.dados['email'] = 'carlos.souza@insa.gov.br.com'
+
+        formulario = CadastroForm(data=self.dados)
+
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['email'][0].code
+            == 'email_dominio_invalido'
+        )
+
+    def test_email_subdominio(self):
+        self.dados['email'] = 'carlos.souza@ti.insa.gov.br'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert (
+            formulario.errors.as_data()['email'][0].code
+            == 'email_dominio_invalido'
+        )
+
+    def test_email_com_letras_maiusculas(self):
+        self.dados['email'] = 'Carlos.Souza@INSA.GOV.BR'
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['email'] == 'carlos.souza@insa.gov.br'
+
+    def test_email_espacos_extremidades(self):
+        self.dados['email'] = ' carlos.souza@insa.gov.br '
+        formulario = CadastroForm(data=self.dados)
+        assert formulario.is_valid(), formulario.errors
+        assert formulario.cleaned_data['email'] == 'carlos.souza@insa.gov.br'
+
+    @staticmethod
+    def _criar_contato(email):
+        """
+        Método auxiliar para criação de contato
+        """
+        pessoa = Pessoa.objects.create(
+            nome='Maria Silva',
+            cpf='52998224725',
+            data_nascimento=date(1992, 8, 15),
+        )
+
+        return Contato.objects.create(
+            pessoa=pessoa, telefone='8332220101', email=email
+        )
+
+    def test_email_duplicado(self):
+        self._criar_contato('carlos.souza@insa.gov.br')
+        self.dados['email'] = 'carlos.souza@insa.gov.br'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('email', 'email_duplicado')
+
+    def test_email_duplicado_capitalizacao(self):
+        self._criar_contato('Carlos.Souza@INSA.GOV.BR')
+        self.dados['email'] = 'carlos.souza@insa.gov.br'
+        formulario = CadastroForm(data=self.dados)
+        assert not formulario.is_valid()
+        assert formulario.has_error('email', 'email_duplicado')

@@ -2,7 +2,11 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from pessoas.models import Contato, Evento, Pessoa
-from pessoas.validators import LOGIN_TAMANHO_MAXIMO, validar_telefone
+from pessoas.validators import (
+    DOMINIO_EMAIL_INSTITUCIONAL,
+    LOGIN_TAMANHO_MAXIMO,
+    validar_telefone,
+)
 
 
 # Estilo do formulário de login com Bootstrap 5
@@ -99,12 +103,15 @@ class EventoForm(forms.ModelForm):
 
 class CadastroForm(forms.ModelForm):
     email = forms.EmailField(
+        label='E-mail',
+        max_length=254,
         widget=forms.EmailInput(
             attrs={
                 'class': 'form-control',
-                'placeholder': 'exemplo@insa.gov.br',
+                'placeholder': f'exemplo{DOMINIO_EMAIL_INSTITUCIONAL}',
+                'autocomplete': 'email',
             }
-        )
+        ),
     )
     telefone = forms.CharField(
         label='Telefone',
@@ -112,7 +119,7 @@ class CadastroForm(forms.ModelForm):
         widget=forms.TextInput(
             attrs={
                 'class': 'form-control',
-                'placeholder': '(00) 00000-0000',
+                'placeholder': 'Somente números com DDD',
                 'inputmode': 'numeric',
                 'autocomplete': 'tel',
             }
@@ -191,18 +198,23 @@ class CadastroForm(forms.ModelForm):
 
     @staticmethod
     def _verifica_padrao_email(email):
-        if not email.endswith('@insa.gov.br'):
-            raise ValidationError('Este domínio não é permitido.')
+        if not email.endswith(DOMINIO_EMAIL_INSTITUCIONAL):
+            raise ValidationError(
+                'Este domínio não é permitido.',
+                code='email_dominio_invalido',
+            )
 
     @staticmethod
     def _verifica_existencia_email(email):
         if Contato.objects.filter(email__iexact=email).exists():
             # Não faz diferença de minusculas e maiusculas
-            raise ValidationError('E-mail já cadastrado.')
+            raise ValidationError(
+                'E-mail já cadastrado.', code='email_duplicado'
+            )
 
     def clean_email(self):
-        email_digitado = self.cleaned_data.get('email').strip().lower()
-        self._verifica_padrao_email(email_digitado)
-        self._verifica_existencia_email(email_digitado)
+        email = self.cleaned_data['email'].lower()
+        self._verifica_padrao_email(email)
+        self._verifica_existencia_email(email)
 
-        return email_digitado
+        return email
