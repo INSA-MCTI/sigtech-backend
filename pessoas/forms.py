@@ -99,9 +99,10 @@ class EventoForm(forms.ModelForm):
             self.add_error(
                 'dt_fim',
                 ValidationError(
-                    'A data de término não pode ser anterior à data de início.',
-                    code='evento_data_fim_anterior'
-                )
+                    'A data de término não pode ser anterior à'
+                    ' data de início.',
+                    code='evento_data_fim_anterior',
+                ),
             )
 
         return dados
