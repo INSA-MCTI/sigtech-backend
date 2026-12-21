@@ -1,85 +1,51 @@
 # Create your views here.
-import unicodedata
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as auth_login
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import IntegrityError
 from django.db.models import Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+from utils import criar_cadastro_usuario
 
 from pessoas.forms import CadastroForm, EventoForm, LoginForm
-from pessoas.models import Contato, Evento, Usuario
+from pessoas.models import Evento
 
 User = get_user_model()
 
 
-def _gera_usuario(nome_completo):
-    """
-    Cria o nome de usuário no sistema: <nome>.<sobrenome>
-    """
-    partes = nome_completo.strip().split()
-
-    NUMERO_PARTES = 2
-
-    if len(partes) < NUMERO_PARTES:
-        raise ValueError('Informe o nome e pelo menos um sobrenome')
-
-    nome = partes[0]
-    sobrenome = partes[1]
-    texto = f'{nome}.{sobrenome}'.lower()
-
-    texto = unicodedata.normalize('NFKD', texto)
-    texto = ''.join(
-        caractere
-        for caractere in texto
-        if not unicodedata.combining(caractere)
-    )
-
-    return texto
-
-
 def cadastro_usuario(request):
-    form = CadastroForm()
+    """
+    Faz o cadastro do usuário
+    """
 
-    if request.method == 'POST':
-        form = CadastroForm(request.POST)
+    form = CadastroForm(request.POST if request.method == 'POST' else None)
 
-        if form.is_valid():
-            pessoa = form.save()
+    if request.method == 'POST' and form.is_valid():
+        try:
+            criar_cadastro_usuario(form=form)
 
-            Contato.objects.create(
-                pessoa=pessoa,
-                email=form.cleaned_data['email'],
-                telefone=form.cleaned_data['telefone'],
+        except IntegrityError:
+            form.add_error(
+                None,
+                ValidationError(
+                    'Não foi possível concluir o cadastro',
+                    code='cadastro_integridade',
+                ),
             )
-
-            usuario = _gera_usuario(pessoa.nome)
-
-            conta = User.objects.create_user(
-                username=usuario,
-                email=form.cleaned_data['email'],
-                password=form.cleaned_data['senha'],
-                first_name=pessoa.nome,
-            )
-
-            Usuario.objects.create(pessoa=pessoa, conta=conta)
-
+        else:
             messages.success(
                 request,
                 'Cadastro realizado com sucesso!',
             )
-
             return redirect('pessoas:inicio')
 
-    return render(
-        request,
-        'pessoas/cadastro_usuario.html',
-        {'form': form},
-    )
+    return render(request, 'pessoas/cadastro_usuario.html', {'form': form})
 
 
 def _eventos_visiveis(usuario):
