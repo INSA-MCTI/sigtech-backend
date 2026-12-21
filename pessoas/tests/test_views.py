@@ -13,7 +13,6 @@ from django.utils import timezone
 from pessoas.forms import CadastroForm, LoginForm
 from pessoas.models import Contato, Evento, Pessoa, Usuario
 
-import pytest
 
 class AgendaTests(TestCase):
     @classmethod
@@ -328,9 +327,7 @@ class LoginUsuarioViewTest(TestCase):
             fetch_redirect_response=False,
         )
 
-        assert self.client.session[SESSION_KEY] == str(
-            self.conta.pk
-        )
+        assert self.client.session[SESSION_KEY] == str(self.conta.pk)
 
     def test_senha_incorreta(self):
         self.dados['senha'] = 'SenhaIncorreta123!'
@@ -420,10 +417,7 @@ class LoginUsuarioViewTest(TestCase):
         senha = self.dados['senha']
         self.dados['senha'] = f' {senha} '
 
-        resposta = self.client.post(
-            self.url,
-            data=self.dados
-        )
+        resposta = self.client.post(self.url, data=self.dados)
 
         self.assertRedirects(
             resposta,
@@ -431,6 +425,4 @@ class LoginUsuarioViewTest(TestCase):
             fetch_redirect_response=False,
         )
 
-        assert self.client.session[SESSION_KEY] == str(
-            self.conta.pk
-        )
+        assert self.client.session[SESSION_KEY] == str(self.conta.pk)

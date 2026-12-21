@@ -18,6 +18,8 @@ from pessoas.utils import criar_cadastro_usuario
 
 User = get_user_model()
 
+EVENTOS_POR_PAGINA = 20
+
 
 def cadastro_usuario(request):
     """
@@ -50,20 +52,34 @@ def cadastro_usuario(request):
 
 def _eventos_visiveis(usuario):
     eventos = Evento.objects.select_related('criador')
+
+    if (
+        not usuario.is_authenticated
+        or not usuario.is_active
+        or usuario.pk is None
+    ):
+        return eventos.none()
+
     if not usuario.is_staff:
         eventos = eventos.filter(Q(criador=usuario) | Q(geral=True))
     return eventos.order_by('dt_inicio', 'pk')
 
 
 def _pode_gerenciar_evento(usuario, evento):
+    if (
+        not usuario.is_authenticated
+        or not usuario.is_active
+        or usuario.pk is None
+    ):
+        return False
     return usuario.is_staff or evento.criador_id == usuario.pk
 
 
 @login_required(login_url='pessoas:login')
 def agenda_usuario(request):
-    pagina = Paginator(_eventos_visiveis(request.user), 20).get_page(
-        request.GET.get('pagina')
-    )
+    pagina = Paginator(
+        _eventos_visiveis(request.user), EVENTOS_POR_PAGINA
+    ).get_page(request.GET.get('pagina'))
     for evento in pagina:
         evento.pode_gerenciar = _pode_gerenciar_evento(request.user, evento)
     return render(
