@@ -1,12 +1,17 @@
 from datetime import datetime
 from http import HTTPStatus
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
+from django.core.exceptions import NON_FIELD_ERRORS
+from django.db import IntegrityError
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from pessoas.models import Evento
+from pessoas.forms import CadastroForm
+from pessoas.models import Contato, Evento, Pessoa, Usuario
 
 
 class AgendaTests(TestCase):
@@ -146,3 +151,139 @@ class AgendaTests(TestCase):
             {'login': 'dono', 'senha': 'Teste12345!'},
         )
         self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+
+class CadastroUsuarioViewTest(TestCase):
+    def setUp(self):
+        self.url = reverse('pessoas:cadastro_usuario')
+        self.dados = {
+            'nome': 'Carlos Souza',
+            'cpf': '12345678909',
+            'data_nascimento': '1990-05-10',
+            'sexo': 'M',
+            'email': 'carlos.souza@insa.gov.br',
+            'telefone': '83999999999',
+            'senha': 'SenhaTeste123!',
+            'confirmar_senha': 'SenhaTeste123!',
+        }
+
+    def test_acesso_pagina_cadastro(self):
+
+        # Verifica se consegue acessar a URL
+        resposta = self.client.get(self.url)
+        assert resposta.status_code == HTTPStatus.OK
+
+        # Verifica se o template correspondente tá correto
+        self.assertTemplateUsed(
+            resposta,
+            'pessoas/cadastro_usuario.html',
+        )
+
+        # Verifica se a view disponibiliza o form vazio
+        formulario = resposta.context['form']
+        assert isinstance(formulario, CadastroForm)
+        assert not formulario.is_bound
+
+    def test_cadastro_valido(self):
+        resposta = self.client.post(self.url, data=self.dados)
+
+        self.assertRedirects(
+            resposta, reverse('pessoas:inicio'), fetch_redirect_response=False
+        )
+
+        pessoa = Pessoa.objects.get(cpf=self.dados['cpf'])
+        contato = Contato.objects.get(pessoa=pessoa)
+        usuario = Usuario.objects.get(pessoa=pessoa)
+        conta = usuario.conta
+
+        assert pessoa.nome == self.dados['nome']
+        assert contato.email == self.dados['email']
+        assert contato.telefone == self.dados['telefone']
+        assert conta.username == 'carlos.souza'
+
+        assert Pessoa.objects.count() == 1
+        assert Contato.objects.count() == 1
+        assert Usuario.objects.count() == 1
+        assert get_user_model().objects.count() == 1
+
+    def test_senha_armazenada_corretamente(self):
+        self.client.post(self.url, data=self.dados)
+
+        conta = get_user_model().objects.get(username='carlos.souza')
+
+        assert conta.password != self.dados['senha']
+        assert conta.check_password(self.dados['senha'])
+
+    def test_cadastro_invalido(self):
+        self.dados['cpf'] = '12345678911'
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.OK
+        formulario = resposta.context['form']
+        assert formulario.has_error('cpf')
+
+        assert not Pessoa.objects.exists()
+        assert not Contato.objects.exists()
+        assert not Usuario.objects.exists()
+        assert not get_user_model().objects.exists()
+
+    def test_mensagem_sucesso(self):
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        mensagens = [
+            str(mensagem) for mensagem in get_messages(resposta.wsgi_request)
+        ]
+
+        assert 'Cadastro realizado com sucesso!' in mensagens
+
+    def test_username_duplicado(self):
+        conta_existente = get_user_model().objects.create_user(
+            username='carlos.souza'
+        )
+
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.OK
+        formulario = resposta.context['form']
+
+        assert formulario.has_error(
+            NON_FIELD_ERRORS,
+            'cadastro_integridade',
+        )
+
+        assert not Pessoa.objects.exists()
+        assert not Contato.objects.exists()
+        assert not Usuario.objects.exists()
+
+        assert get_user_model().objects.count() == 1
+        assert get_user_model().objects.filter(pk=conta_existente.pk).exists()
+
+    def test_rollback_cadastro(self):
+        with patch.object(
+            Usuario.objects,
+            'create',
+            side_effect=IntegrityError('Falha simulada'),
+        ) as criar_usuario:
+            resposta = self.client.post(
+                self.url,
+                data=self.dados,
+            )
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+
+        assert formulario.has_error(
+            NON_FIELD_ERRORS,
+            'cadastro_integridade',
+        ), formulario.errors
+
+        criar_usuario.assert_called_once()
+
+        assert not Pessoa.objects.exists()
+        assert not Contato.objects.exists()
+        assert not get_user_model().objects.exists()
+        assert not Usuario.objects.exists()

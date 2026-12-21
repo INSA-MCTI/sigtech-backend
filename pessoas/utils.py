@@ -35,6 +35,9 @@ def gera_usuario(nome_completo):
 
 
 def criar_cadastro_usuario(form) -> Usuario:
+    """
+    Realiza o cadastro completo a partir de um formulário validado.
+    """
     cleaned = form.cleaned_data
     with transaction.atomic():
         pessoa = form.save()
@@ -46,8 +49,8 @@ def criar_cadastro_usuario(form) -> Usuario:
         conta_user = User.objects.create_user(
             username=nome_usuario,
             email=cleaned['email'],
-            senha=cleaned['senha'],
-            primeiro_nome=pessoa.nome,
+            password=cleaned['senha'],
+            first_name=pessoa.nome,
         )
 
-        Usuario.objects.create(pessoa=pessoa, conta=conta_user)
+        return Usuario.objects.create(pessoa=pessoa, conta=conta_user)
