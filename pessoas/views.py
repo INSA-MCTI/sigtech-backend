@@ -141,23 +141,23 @@ def login_usuario(request):
     """
     Rever Esse tópico
     """
-    if request.method == 'POST':
-        form = LoginForm(request.POST)
 
-        if form.is_valid():
-            login = form.cleaned_data['login']
-            senha = form.cleaned_data['senha']
+    form = LoginForm(request.POST if request.method == 'POST' else None)
 
-            usuario = authenticate(request, username=login, password=senha)
+    if form.is_valid() and request.method == 'POST':
+        login = form.cleaned_data['login']
+        senha = form.cleaned_data['senha']
 
-            if usuario is not None:
-                auth_login(request, usuario)
-                return redirect('pessoas:agenda_usuario')
+        usuario = authenticate(request, username=login, password=senha)
 
-            form.add_error(None, 'Dados Inválidos')
+        if usuario is not None and usuario.is_active:
+            auth_login(request, usuario)
+            return redirect('pessoas:agenda_usuario')
 
-    else:
-        form = LoginForm()
+        form.add_error(
+            None,
+            ValidationError('Dados Invalidos', code='credenciais_invalidas'),
+        )
 
     return render(request, 'pessoas/login.html', {'form': form})
 

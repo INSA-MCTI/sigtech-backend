@@ -2,7 +2,7 @@ from datetime import datetime
 from http import HTTPStatus
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.messages import get_messages
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
@@ -10,9 +10,10 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from pessoas.forms import CadastroForm
+from pessoas.forms import CadastroForm, LoginForm
 from pessoas.models import Contato, Evento, Pessoa, Usuario
 
+import pytest
 
 class AgendaTests(TestCase):
     @classmethod
@@ -287,3 +288,149 @@ class CadastroUsuarioViewTest(TestCase):
         assert not Contato.objects.exists()
         assert not get_user_model().objects.exists()
         assert not Usuario.objects.exists()
+
+
+class LoginUsuarioViewTest(TestCase):
+    @classmethod
+    # Cria uma conta de autenticação disponível para testes
+    def setUpTestData(cls):
+        cls.conta = get_user_model().objects.create_user(
+            username='carlos.souza', password='SenhaTeste123!'
+        )
+
+    def setUp(self):
+        self.url = reverse('pessoas:login')
+        self.dados = {
+            'login': 'carlos.souza',
+            'senha': 'SenhaTeste123!',
+        }
+
+    def test_acesso_pagina_login(self):
+        resposta = self.client.get(self.url)
+        assert resposta.status_code == HTTPStatus.OK
+        self.assertTemplateUsed(resposta, 'pessoas/login.html')
+
+        formulario = resposta.context['form']
+
+        assert isinstance(formulario, LoginForm)
+        assert not formulario.is_bound  # Campos vazios
+        assert SESSION_KEY not in self.client.session
+
+    def test_login_valido(self):
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+            fetch_redirect_response=False,
+        )
+
+        assert self.client.session[SESSION_KEY] == str(
+            self.conta.pk
+        )
+
+    def test_senha_incorreta(self):
+        self.dados['senha'] = 'SenhaIncorreta123!'
+
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+        assert formulario.has_error(
+            NON_FIELD_ERRORS,
+            'credenciais_invalidas',
+        )
+
+        # Verifica se uma conexão autenticada nã foi estabelecida
+        assert SESSION_KEY not in self.client.session
+
+    def test_usuario_inexistente(self):
+        self.dados['login'] = 'usuario.inexistente'
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+
+        assert formulario.has_error(
+            NON_FIELD_ERRORS,
+            'credenciais_invalidas',
+        )
+
+        assert SESSION_KEY not in self.client.session
+
+    def test_conta_desativada(self):
+        self.conta.is_active = False
+        self.conta.save(update_fields=['is_active'])
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+
+        assert formulario.has_error(
+            NON_FIELD_ERRORS,
+            'credenciais_invalidas',
+        )
+
+        assert SESSION_KEY not in self.client.session
+        assert (
+            get_user_model()
+            .objects.filter(
+                pk=self.conta.pk,
+                is_active=False,
+            )
+            .exists()
+        )
+
+    def test_login_obrigatorio(self):
+        self.dados['login'] = ''
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.OK
+        formulario = resposta.context['form']
+
+        assert formulario.has_error('login', 'required')
+        assert SESSION_KEY not in self.client.session
+
+    def test_senha_obrigatoria(self):
+        self.dados['senha'] = ''
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+        assert resposta.status_code == HTTPStatus.OK
+        formulario = resposta.context['form']
+        assert formulario.has_error('senha', 'required')
+        assert SESSION_KEY not in self.client.session
+
+    def test_senha_espacos_extremidades(self):
+        senha = self.dados['senha']
+        self.dados['senha'] = f' {senha} '
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+            fetch_redirect_response=False,
+        )
+
+        assert self.client.session[SESSION_KEY] == str(
+            self.conta.pk
+        )
