@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from unittest.mock import patch
 
@@ -151,6 +151,81 @@ class AgendaTests(TestCase):
             {'login': 'dono', 'senha': 'Teste12345!'},
         )
         self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+    def test_ordenacao_eventos(self):
+        """
+        Teste de ordenação de eventos
+        """
+        anterior = Evento.objects.create(
+            titulo='Evento anterior',
+            tipo=self.privado.tipo,
+            criador=self.dono,
+            dt_inicio=self.privado.dt_inicio - timedelta(days=1),
+            dt_fim=self.privado.dt_fim - timedelta(days=1),
+        )
+
+        posterior = Evento.objects.create(
+            titulo='Evento posterior',
+            tipo=self.privado.tipo,
+            criador=self.dono,
+            dt_inicio=self.privado.dt_inicio + timedelta(days=1),
+            dt_fim=self.privado.dt_fim + timedelta(days=1),
+        )
+
+        resposta = self.client.get(reverse('pessoas:agenda_usuario'))
+
+        eventos = resposta.context['eventos']
+
+        assert [evento.pk for evento in eventos] == [
+            anterior.pk,
+            self.privado.pk,
+            self.geral.pk,
+            posterior.pk,
+        ]
+
+    def test_agenda_eventos_visiveis(self):
+        """
+        Teste de agenda sem eventos visíveis (user não criou nenhum evento)
+        """
+        self.geral.geral = False
+        self.geral.save(update_fields=['geral'])
+
+        self.client.force_login(self.outro)
+
+        resposta = self.client.get(reverse('pessoas:agenda_usuario'))
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        pagina = resposta.context['pagina']
+        assert pagina.paginator.count == 0
+        assert not pagina.object_list
+
+    def test_evento_geral_criador(self):
+        evento = Evento.objects.create(
+            titulo='Evento geral antigo',
+            tipo=self.geral.tipo,
+            dt_inicio=self.geral.dt_inicio,
+            dt_fim=self.geral.dt_fim,
+            geral=True,
+            criador=None,
+        )
+
+        self.client.force_login(self.outro)
+
+        resposta = self.client.get(reverse('pessoas:agenda_usuario'))
+
+        eventos = {item.pk: item for item in resposta.context['eventos']}
+
+        assert evento.pk in eventos
+        assert eventos[evento.pk].pode_gerenciar is False
+
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('pessoas:agenda_usuario'))
+
+        eventos = {item.pk: item for item in resposta.context['eventos']}
+
+        assert evento.pk in eventos
+        assert eventos[evento.pk].pode_gerenciar is True
 
 
 class CadastroUsuarioViewTest(TestCase):
