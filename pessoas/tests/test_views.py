@@ -49,6 +49,18 @@ class AgendaTests(TestCase):
             'descricao': 'Descrição do evento',
         }
 
+    def _criar_eventos_paginacao(self, quantidade=20):
+        return [
+            Evento.objects.create(
+                titulo=f'Evento extra {indice + 1}',
+                tipo=self.privado.tipo,
+                criador=self.dono,
+                dt_inicio=self.privado.dt_inicio,
+                dt_fim=self.privado.dt_fim,
+            )
+            for indice in range(quantidade)
+        ]
+
     def test_listagem_visibilidade_e_acoes(self):
         url = reverse('pessoas:agenda_usuario')
         resposta = self.client.get(url)
@@ -226,6 +238,72 @@ class AgendaTests(TestCase):
 
         assert evento.pk in eventos
         assert eventos[evento.pk].pode_gerenciar is True
+
+    def test_paginacao_eventos(self):
+        eventos_por_pagina = 20
+        quantidade_inicial = 2
+
+        novos_eventos = self._criar_eventos_paginacao(
+            quantidade=eventos_por_pagina
+        )
+
+        url = reverse('pessoas:agenda_usuario')
+
+        primeira = self.client.get(url)
+        segunda = self.client.get(url, {'pagina': 2})
+
+        assert primeira.status_code == HTTPStatus.OK
+        assert segunda.status_code == HTTPStatus.OK
+
+        pagina1 = primeira.context['pagina']
+        pagina2 = segunda.context['pagina']
+
+        assert len(pagina1) == eventos_por_pagina
+        assert len(pagina2) == quantidade_inicial
+
+        assert pagina1.has_next()
+        assert pagina2.has_previous()
+        assert not pagina2.has_next()
+
+        ids_esperados = [
+            self.privado.pk,
+            self.geral.pk,
+        ]
+
+        ids_esperados.extend(evento.pk for evento in novos_eventos)
+
+        ids_obtidos = [evento.pk for evento in pagina1] + [
+            evento.pk for evento in pagina2
+        ]
+
+        assert ids_obtidos == ids_esperados
+
+    def test_pagina_invalida(self):
+        self._criar_eventos_paginacao()
+
+        resposta = self.client.get(
+            reverse('pessoas:agenda_usuario'), {'pagina': 'abc'}
+        )
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        pagina = resposta.context['pagina']
+
+        assert pagina.number == 1
+        assert pagina.has_next()
+
+    def test_pagina_inexistente(self):
+        self._criar_eventos_paginacao()
+        resposta = self.client.get(
+            reverse('pessoas:agenda_usuario'),
+            {'pagina': 999},
+        )
+
+        assert resposta.status_code == HTTPStatus.OK
+        pagina = resposta.context['pagina']
+        assert pagina.number == pagina.paginator.num_pages
+        assert pagina.has_previous()
+        assert not pagina.has_next()
 
 
 class CadastroUsuarioViewTest(TestCase):
@@ -501,3 +579,159 @@ class LoginUsuarioViewTest(TestCase):
         )
 
         assert self.client.session[SESSION_KEY] == str(self.conta.pk)
+
+
+class CriarEventoViewTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.conta = get_user_model().objects.create_user(
+            username='carlos.souza',
+            password='SenhaTeste123!',
+        )
+
+    def setUp(self):
+        self.url = reverse('pessoas:criar_evento')
+        self.client.force_login(self.conta)
+
+        self.dados = {
+            'titulo': 'Treinamento institucional',
+            'tipo': Evento.TipoEvento.TREINAMENTO,
+            'dt_inicio': '2027-01-10T08:00',
+            'dt_fim': '2027-01-10T12:00',
+            'geral': False,
+            'descricao': 'Treinamento dos colaboradores.',
+        }
+
+    def test_acesso_pagina_criacao(self):
+        resposta = self.client.get(self.url)
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        self.assertTemplateUsed(
+            resposta,
+            'pessoas/criar_evento.html',
+        )
+
+        assert not resposta.context['form'].is_bound
+        assert resposta.context['titulo'] == 'Novo evento'
+
+    def test_acesso_sem_autenticacao(self):
+        self.client.logout()
+        resposta = self.client.get(self.url)
+
+        self.assertRedirects(
+            resposta,
+            f'{reverse("pessoas:login")}?next={self.url}',
+            fetch_redirect_response=False,
+        )
+
+    def test_cadastro_sem_autenticacao(self):
+        self.client.logout()
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.FOUND
+        assert not Evento.objects.exists()
+
+    def test_criacao_evento_privado(self):
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        evento = Evento.objects.get(
+            titulo=self.dados['titulo'],
+        )
+
+        assert evento.criador == self.conta
+        assert not evento.geral
+        assert evento.tipo == self.dados['tipo']
+        assert evento.descricao == self.dados['descricao']
+
+    def test_criacao_evento_geral(self):
+        self.dados['geral'] = True
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+        evento = Evento.objects.get(
+            titulo=self.dados['titulo'],
+        )
+
+        assert evento.geral
+        assert evento.criador == self.conta
+
+    def test_cadastro_evento_invalido(self):
+        self.dados['dt_fim'] = '2027-01-09:T08:00'
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+
+        assert formulario.has_error('dt_fim')
+        assert formulario['titulo'].value() == self.dados['titulo']
+        assert not Evento.objects.exists()
+
+    def test_manipulacao_criador(self):
+        outra_conta = get_user_model().objects.create_user(
+            username='maria.souza'
+        )
+
+        self.dados['criador'] = outra_conta.pk
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+        evento = Evento.objects.get(
+            titulo=self.dados['titulo'],
+        )
+
+        assert evento.criador == self.conta
+        assert evento.criador != outra_conta
+
+    def test_metodos_http_nao_permitidos(self):
+        for metodo in ('PUT', 'PATCH', 'DELETE'):
+            with self.subTest(metodo=metodo):
+                resposta = self.client.generic(metodo, self.url)
+
+                assert resposta.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+        assert not Evento.objects.exists()
+
+    def test_mensagem_sucesso(self):
+        resposta = self.client.post(self.url, data=self.dados)
+
+        mensagens = [
+            str(mensagem) for mensagem in get_messages(resposta.wsgi_request)
+        ]
+
+        assert 'Evento cadastrado com sucesso.' in mensagens
+
+    def test_cadastro_sem_token_csrf(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.conta)
+
+        resposta = cliente.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+        assert not Evento.objects.exists()

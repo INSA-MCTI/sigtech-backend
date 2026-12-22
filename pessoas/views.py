@@ -10,7 +10,7 @@ from django.db import IntegrityError
 from django.db.models import Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from pessoas.forms import CadastroForm, EventoForm, LoginForm
 from pessoas.models import Evento
@@ -93,18 +93,26 @@ def agenda_usuario(request):
 
 
 @login_required(login_url='pessoas:login')
+@require_http_methods(['GET', 'POST'])  # Restringe metodos aceitos pela view
 def criar_evento(request):
-    form = EventoForm()
-    if request.method == 'POST':
-        form = EventoForm(request.POST)
-        if form.is_valid():
-            evento = form.save(commit=False)
-            evento.criador = request.user
-            evento.save()
+    """
+    Permite que um usuário autenticado cadastre um evento
+    """
 
-            messages.success(request, 'Evento cadastrado com sucesso')
+    form = EventoForm(request.POST if request.method == 'POST' else None)
 
-            return redirect('pessoas:agenda_usuario')
+    if request.method == 'POST' and form.is_valid():
+        evento = form.save(commit=False)
+        evento.criador = request.user
+        evento.save()
+
+        messages.success(
+            request,
+            'Evento cadastrado com sucesso.',
+        )
+
+        return redirect('pessoas:agenda_usuario')
+
     return render(
         request,
         'pessoas/criar_evento.html',
