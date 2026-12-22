@@ -124,18 +124,27 @@ def criar_evento(request):
 
 
 @login_required(login_url='pessoas:login')
+@require_http_methods(['GET', 'POST'])
 def editar_evento(request, pk):
+    """
+    Permite a edição de um evento por um usuário autorizado.
+    """
+
     evento = get_object_or_404(_eventos_visiveis(request.user), pk=pk)
+
     if not _pode_gerenciar_evento(request.user, evento):
         return HttpResponseForbidden('Você não pode editar este evento.')
+
     form = EventoForm(
         request.POST if request.method == 'POST' else None,
         instance=evento,
     )
+
     if request.method == 'POST' and form.is_valid():
         form.save()
         messages.success(request, 'Evento atualizado com sucesso.')
         return redirect('pessoas:agenda_usuario')
+
     return render(
         request,
         'pessoas/criar_evento.html',

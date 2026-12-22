@@ -735,3 +735,284 @@ class CriarEventoViewTest(TestCase):
 
         assert resposta.status_code == HTTPStatus.FORBIDDEN
         assert not Evento.objects.exists()
+
+
+class EditarEventoViewTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        contas = get_user_model()
+
+        cls.dono = contas.objects.create_user(username='carlos.souza')
+
+        cls.outro = contas.objects.create_user(username='maria.souza')
+
+        cls.admin = contas.objects.create_user(username='admin', is_staff=True)
+
+        cls.evento = Evento.objects.create(
+            titulo='Evento original',
+            tipo=Evento.TipoEvento.TREINAMENTO,
+            criador=cls.dono,
+            dt_inicio=timezone.make_aware(datetime(2027, 1, 10, 8)),
+            dt_fim=timezone.make_aware(datetime(2027, 1, 10, 12)),
+            geral=False,
+            descricao='Descricao original.',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.dono)
+
+        self.url = reverse('pessoas:editar_evento', args=[self.evento.pk])
+
+        self.dados = {
+            'titulo': 'Evento atualizado',
+            'tipo': Evento.TipoEvento.FERIAS,
+            'dt_inicio': '2027-01-15T08:00',
+            'dt_fim': '2027-01-20T12:00',
+            'geral': True,
+            'descricao': 'Descrição atualizada.',
+        }
+
+    def test_acesso_pagina_edicao(self):
+        resposta = self.client.get(self.url)
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        self.assertTemplateUsed(
+            resposta,
+            'pessoas/criar_evento.html',
+        )
+
+        assert resposta.context['titulo'] == 'Editar evento'
+
+        formulario = resposta.context['form']
+
+        assert not formulario.is_bound
+        assert formulario.instance.pk == self.evento.pk
+
+    def test_formulario_dados_existentes(self):
+        resposta = self.client.get(self.url)
+        formulario = resposta.context['form']
+
+        assert formulario.initial['titulo'] == self.evento.titulo
+        assert formulario.initial['tipo'] == self.evento.tipo
+        assert formulario.initial['descricao'] == self.evento.descricao
+        assert not formulario.initial['geral']
+
+        self.assertContains(resposta, 'value="2027-01-10T08:00"')
+
+        self.assertContains(resposta, 'value="2027-01-10T12:00"')
+
+    def test_edicao_valida(self):
+        resposta = self.client.post(self.url, data=self.dados)
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == self.dados['titulo']
+        assert self.evento.tipo == self.dados['tipo']
+        assert self.evento.descricao == self.dados['descricao']
+        assert self.evento.geral
+
+        assert self.evento.dt_inicio == timezone.make_aware(
+            datetime(2027, 1, 15, 8)
+        )
+
+        assert self.evento.dt_fim == timezone.make_aware(
+            datetime(2027, 1, 20, 12)
+        )
+
+        assert self.evento.criador == self.dono
+        assert Evento.objects.count() == 1
+
+    def test_manipulacao_criador(self):
+        self.dados['criador'] = self.outro.pk
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.criador == self.dono
+        assert self.evento.criador != self.outro
+        assert self.evento.titulo == self.dados['titulo']
+
+    def test_edicao_invalida(self):
+        self.dados['dt_fim'] = '2027-01-14T08:00'
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        formulario = resposta.context['form']
+
+        assert formulario.has_error('dt_fim')
+        assert formulario['titulo'].value() == self.dados['titulo']
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+        assert self.evento.descricao == 'Descricao original.'
+        assert self.evento.criador == self.dono
+        assert not self.evento.geral
+
+    def test_edicao_administrador(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == self.dados['titulo']
+        assert self.evento.criador == self.dono
+
+    def test_administrator_edita_evento_sem_criador(self):
+        self.evento.criador = None
+        self.evento.save(update_fields=['criador'])
+        self.client.force_login(self.admin)
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == self.dados['titulo']
+        assert self.evento.criador is None
+
+    def test_edicao_evento_geral_terceiros(self):
+        self.evento.geral = True
+        self.evento.save(update_fields=['geral'])
+
+        self.client.force_login(self.outro)
+
+        resposta = self.client.get(self.url)
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+
+        resposta = self.client.post(self.url, data=self.dados)
+
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+        assert self.evento.criador == self.dono
+
+    def test_edicao_evento_privado_terceiros(self):
+        self.client.force_login(self.outro)
+
+        resposta = self.client.get(self.url)
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+        assert self.evento.criador == self.dono
+
+    def test_edicao_evento_inexistente(self):
+        url = reverse('pessoas:editar_evento', args=[self.evento.pk + 1])
+
+        resposta = self.client.get(url)
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+        resposta = self.client.post(url, data=self.dados)
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+    def test_edicao_sem_autenticacao(self):
+        self.client.logout()
+
+        destino = f'{reverse("pessoas:login")}?next={self.url}'
+
+        resposta = self.client.get(self.url)
+
+        self.assertRedirects(
+            resposta,
+            destino,
+            fetch_redirect_response=False,
+        )
+
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        self.assertRedirects(
+            resposta,
+            destino,
+            fetch_redirect_response=False,
+        )
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+
+    def test_metodos_http_nao_permitidos(self):
+        for metodo in ('PUT', 'PATCH', 'DELETE'):
+            with self.subTest(metodo=metodo):
+                resposta = self.client.generic(metodo, self.url)
+
+                assert resposta.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+        assert self.evento.criador == self.dono
+
+    def test_mensagem_sucesso(self):
+        resposta = self.client.post(
+            self.url,
+            data=self.dados,
+        )
+
+        mensagens = [
+            str(mensagem) for mensagem in get_messages(resposta.wsgi_request)
+        ]
+
+        assert 'Evento atualizado com sucesso.' in mensagens
+
+    def test_edicao_sem_token_csrf(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.dono)
+
+        resposta = cliente.post(
+            self.url,
+            data=self.dados,
+        )
+
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+
+        self.evento.refresh_from_db()
+
+        assert self.evento.titulo == 'Evento original'
+        assert self.evento.criador == self.dono
+        assert self.evento.descricao == 'Descricao original.'
+        assert not self.evento.geral
