@@ -1016,3 +1016,171 @@ class EditarEventoViewTest(TestCase):
         assert self.evento.criador == self.dono
         assert self.evento.descricao == 'Descricao original.'
         assert not self.evento.geral
+
+
+class ExcluirEventoViewTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        contas = get_user_model()
+
+        cls.dono = contas.objects.create_user(username='carlos.souza')
+
+        cls.outro = contas.objects.create_user(username='maria.souza')
+
+        cls.admin = contas.objects.create_user(
+            username='admin',
+            is_staff=True,
+        )
+
+        campos = {
+            'tipo': Evento.TipoEvento.TREINAMENTO,
+            'dt_inicio': timezone.make_aware(datetime(2027, 1, 10, 8)),
+            'dt_fim': timezone.make_aware(datetime(2027, 1, 10, 12)),
+        }
+
+        cls.privado = Evento.objects.create(
+            titulo='Evento privado',
+            criador=cls.dono,
+            **campos,
+        )
+
+        cls.geral = Evento.objects.create(
+            titulo='Evento geral', criador=cls.dono, geral=True, **campos
+        )
+
+        cls.legado = Evento.objects.create(
+            titulo='Evento sem criador',
+            **campos,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.dono)
+
+        self.url = reverse('pessoas:excluir_evento', args=[self.privado.pk])
+
+    def test_exclusao_evento_privado(self):
+
+        resposta = self.client.post(self.url)
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        assert not Evento.objects.filter(pk=self.privado.pk).exists()
+
+        assert Evento.objects.filter(pk=self.geral.pk).exists()
+
+        assert Evento.objects.filter(pk=self.legado.pk).exists()
+
+    def test_exclusao_evento_geral(self):
+        url = reverse(
+            'pessoas:excluir_evento',
+            args=[self.geral.pk],
+        )
+
+        resposta = self.client.post(url)
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        assert not Evento.objects.filter(pk=self.geral.pk).exists()
+
+    def test_exclusao_administrador(self):
+        self.client.force_login(self.admin)
+        resposta = self.client.post(self.url)
+
+        self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+        assert not Evento.objects.filter(pk=self.privado.pk).exists()
+
+    def test_administrador_exclui_evento_sem_criador(self):
+        self.client.force_login(self.admin)
+        url = reverse('pessoas:excluir_evento', args=[self.legado.pk])
+
+        resposta = self.client.post(url)
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        assert not Evento.objects.filter(pk=self.legado.pk).exists()
+
+    def test_mensagem_sucesso(self):
+        resposta = self.client.post(self.url)
+
+        mensagens = [
+            str(mensagem) for mensagem in get_messages(resposta.wsgi_request)
+        ]
+
+        assert 'Evento excluído com sucesso.' in mensagens
+
+    def test_exclusao_evento_geral_terceiros(self):
+        self.client.force_login(self.outro)
+
+        url = reverse(
+            'pessoas:excluir_evento',
+            args=[self.geral.pk],
+        )
+
+        resposta = self.client.post(url)
+
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+
+        assert Evento.objects.filter(pk=self.geral.pk).exists()
+
+    def test_exclusao_evento_privado_terceiros(self):
+        self.client.force_login(self.outro)
+
+        resposta = self.client.post(self.url)
+
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+        assert Evento.objects.filter(pk=self.privado.pk).exists()
+
+    def test_exclusao_evento_inexistente(self):
+        pk_inexistente = (
+            max(self.privado.pk, self.geral.pk, self.legado.pk) + 1
+        )
+
+        url = reverse(
+            'pessoas:excluir_evento',
+            args=[pk_inexistente],
+        )
+
+        resposta = self.client.post(url)
+        assert resposta.status_code == HTTPStatus.NOT_FOUND
+
+    def test_exclusao_sem_autenticacao(self):
+        self.client.logout()
+
+        resposta = self.client.post(self.url)
+        self.assertRedirects(
+            resposta,
+            f'{reverse("pessoas:login")}?next={self.url}',
+            fetch_redirect_response=False,
+        )
+
+        assert Evento.objects.filter(pk=self.privado.pk).exists()
+
+    def test_metodos_http_nao_permitidos(self):
+        metodos = ('GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
+
+        for metodo in metodos:
+            with self.subTest(metodo=metodo):
+                resposta = self.client.generic(metodo, self.url)
+
+                assert resposta.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+                assert Evento.objects.filter(pk=self.privado.pk).exists()
+
+    def test_exclusao_sem_token_csrf(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.dono)
+
+        resposta = cliente.post(self.url)
+
+        assert resposta.status_code == HTTPStatus.FORBIDDEN
+        assert Evento.objects.filter(pk=self.privado.pk).exists()

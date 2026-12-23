@@ -158,9 +158,14 @@ def editar_evento(request, pk):
 @login_required(login_url='pessoas:login')
 @require_POST
 def excluir_evento(request, pk):
+    """
+    Permite a exclusão de um evento por um usuário autorizado
+    """
     evento = get_object_or_404(_eventos_visiveis(request.user), pk=pk)
+
     if not _pode_gerenciar_evento(request.user, evento):
         return HttpResponseForbidden('Você não pode excluir este evento.')
+
     evento.delete()
     messages.success(request, 'Evento excluído com sucesso.')
     return redirect('pessoas:agenda_usuario')
