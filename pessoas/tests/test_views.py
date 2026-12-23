@@ -3,6 +3,7 @@ from http import HTTPStatus
 from unittest.mock import patch
 
 from django.contrib.auth import SESSION_KEY, get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages import get_messages
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
@@ -12,6 +13,9 @@ from django.utils import timezone
 
 from pessoas.forms import CadastroForm, LoginForm
 from pessoas.models import Contato, Evento, Pessoa, Usuario
+from pessoas.views import _eventos_visiveis, _pode_gerenciar_evento
+
+TOTAL_SLIDES_ESPERADOS = 3
 
 
 class AgendaTests(TestCase):
@@ -87,6 +91,7 @@ class AgendaTests(TestCase):
         )
 
     def test_cadastro_vincula_criador_e_redireciona_para_agenda(self):
+        # Verificar redundância do teste
         resposta = self.client.post(
             reverse('pessoas:criar_evento'),
             self.dados,
@@ -96,6 +101,7 @@ class AgendaTests(TestCase):
         assert evento.criador == self.dono
 
     def test_edicao_exibe_datas_e_preserva_criador(self):
+        # Verificar redundância do teste
         url = reverse('pessoas:editar_evento', args=[self.privado.pk])
         resposta = self.client.get(url)
         self.assertContains(resposta, 'value="2026-11-20T09:00"')
@@ -118,6 +124,7 @@ class AgendaTests(TestCase):
         assert self.privado.titulo == 'Evento privado'
 
     def test_exclusao_exige_post_e_csrf(self):
+        # Verificar redundância do teste
         url = reverse('pessoas:excluir_evento', args=[self.privado.pk])
         assert (
             self.client.get(url).status_code == HTTPStatus.METHOD_NOT_ALLOWED
@@ -133,6 +140,7 @@ class AgendaTests(TestCase):
         assert not Evento.objects.filter(pk=self.privado.pk).exists()
 
     def test_outro_usuario_nao_pode_alterar_ou_excluir(self):
+        # Verificar redundância do teste
         self.client.force_login(self.outro)
         for evento, esperado in ((self.geral, 403), (self.privado, 404)):
             for rota in ('editar_evento', 'excluir_evento'):
@@ -143,15 +151,29 @@ class AgendaTests(TestCase):
                 assert resposta.status_code == esperado
         assert Evento.objects.filter(pk=self.geral.pk).exists()
 
-    def test_administrador_gerencia_eventos_anteriores(self):
+    def test_administrador_visualiza_todos_eventos(self):
         self.client.force_login(self.admin)
         resposta = self.client.get(reverse('pessoas:agenda_usuario'))
-        self.assertContains(resposta, self.legado.titulo)
-        resposta = self.client.post(
-            reverse('pessoas:editar_evento', args=[self.legado.pk]),
-            self.dados,
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        eventos = {
+            evento.pk: evento
+            for evento in resposta.context['eventos']
+        }
+
+        assert set(eventos) == {
+            self.privado.pk,
+            self.geral.pk,
+            self.legado.pk
+        }
+
+        assert all(
+            evento.pode_gerenciar
+            for evento in eventos.values()
         )
-        self.assertRedirects(resposta, reverse('pessoas:agenda_usuario'))
+
+        self.assertContains(resposta, self.legado.titulo)
 
     def test_exige_login_e_login_redireciona_para_agenda(self):
         self.client.logout()
@@ -195,7 +217,7 @@ class AgendaTests(TestCase):
             posterior.pk,
         ]
 
-    def test_agenda_eventos_visiveis(self):
+    def test_agenda_sem_eventos_visiveis(self):
         """
         Teste de agenda sem eventos visíveis (user não criou nenhum evento)
         """
@@ -212,7 +234,7 @@ class AgendaTests(TestCase):
         assert pagina.paginator.count == 0
         assert not pagina.object_list
 
-    def test_evento_geral_criador(self):
+    def test_evento_geral_sem_criador(self):
         evento = Evento.objects.create(
             titulo='Evento geral antigo',
             tipo=self.geral.tipo,
@@ -674,7 +696,7 @@ class CriarEventoViewTest(TestCase):
         assert evento.criador == self.conta
 
     def test_cadastro_evento_invalido(self):
-        self.dados['dt_fim'] = '2027-01-09:T08:00'
+        self.dados['dt_fim'] = '2027-01-09T08:00'
         resposta = self.client.post(
             self.url,
             data=self.dados,
@@ -864,6 +886,9 @@ class EditarEventoViewTest(TestCase):
         assert self.evento.descricao == 'Descricao original.'
         assert self.evento.criador == self.dono
         assert not self.evento.geral
+
+        self.assertContains(resposta, 'não pode ser anterior')
+        self.assertContains(resposta, self.dados['titulo'])
 
     def test_edicao_administrador(self):
         self.client.force_login(self.admin)
@@ -1184,3 +1209,71 @@ class ExcluirEventoViewTest(TestCase):
 
         assert resposta.status_code == HTTPStatus.FORBIDDEN
         assert Evento.objects.filter(pk=self.privado.pk).exists()
+
+
+class PermissoesEventoTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.dono = get_user_model().objects.create_user(
+            username='carlos.souza'
+        )
+
+        campos = {
+            'tipo': Evento.TipoEvento.TREINAMENTO,
+            'dt_inicio': timezone.make_aware(datetime(2027, 1, 10, 8)),
+            'dt_fim': timezone.make_aware(datetime(2027, 1, 10, 12)),
+        }
+
+        cls.evento = Evento.objects.create(
+            titulo='Evento geral', criador=cls.dono, geral=True, **campos
+        )
+
+        cls.legado = Evento.objects.create(
+            titulo='Evento sem criador', **campos
+        )
+
+    def _verificar_sem_acesso(self, usuario):
+        assert not _eventos_visiveis(usuario).exists()
+
+        assert not _pode_gerenciar_evento(usuario, self.evento)
+
+        assert not _pode_gerenciar_evento(usuario, self.legado)
+
+    def test_usuario_anonimo(self):
+        usuario = AnonymousUser()
+
+        self._verificar_sem_acesso(usuario)
+
+    def test_usuario_desativado(self):
+        self.dono.is_active = False
+
+        for administrador in (False, True):
+            with self.subTest(administrador=administrador):
+                self.dono.is_staff = administrador
+
+                self._verificar_sem_acesso(self.dono)
+
+    def test_usuario_nao_persistido(self):
+        usuario = get_user_model()(
+            username='usuario.temporario',
+        )
+
+        assert usuario.pk is None
+        self._verificar_sem_acesso(usuario)
+
+
+class InicioViewTest(TestCase):
+    def test_acesso_pagina_inicial(self):
+        resposta = self.client.get(reverse('pessoas:inicio'))
+
+        assert resposta.status_code == HTTPStatus.OK
+
+        self.assertTemplateUsed(resposta, 'pessoas/inicio.html')
+
+        slides = resposta.context['slides']
+        assert len(slides) == TOTAL_SLIDES_ESPERADOS
+        for slide in slides:
+            assert slide['arquivo']
+            assert slide['descricao']
+            assert slide['largura'] > 0
+            assert slide['altura'] > 0

@@ -7,7 +7,32 @@ from django.test import TestCase
 
 from pessoas.forms import CadastroForm
 from pessoas.models import Contato, Pessoa, Usuario
-from pessoas.utils import criar_cadastro_usuario
+from pessoas.utils import criar_cadastro_usuario, gera_usuario
+
+
+@pytest.mark.parametrize(
+    'nome',
+    ['', ' ', 'Carlos', ' Carlos '],
+)
+def test_gera_usuario_nome_invalido(nome):
+    with pytest.raises(
+        ValueError,
+        match='Informe o nome e pelo menos um sobrenome',
+    ):
+        gera_usuario(nome)
+
+
+@pytest.mark.parametrize(
+    ('nome', 'esperado'),
+    [
+        ('Carlos Souza', 'carlos.souza'),
+        ('João Paulo da Silva', 'joao.silva'),
+        ('  MARIA   SOUZA  ', 'maria.souza'),
+        ('José Gonçalves', 'jose.goncalves'),
+    ],
+)
+def test_gera_usuario_nome_valido(nome, esperado):
+    assert gera_usuario(nome) == esperado
 
 
 class CadastroUsuarioServiceTest(TestCase):

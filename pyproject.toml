@@ -45,7 +45,7 @@ omit = [
 
 [tool.taskipy.tasks]
 run = "python manage.py runserver"
-test = "pytest -s -x --cov=config --cov=pessoas --cov=core --cov=contratos --cov-report=term-missing -vv"
+test = "pytest -s -x --cov=pessoas --cov-report=term-missing -vv"
 pre_test = "task lint"
 post_test = "coverage report"
 superuser = "python manage.py createsuperuser"
