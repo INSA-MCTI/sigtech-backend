@@ -1308,3 +1308,78 @@ class InicioViewTest(TestCase):
         )
 
         self.assertNotContains(resposta, reverse('pessoas:cadastro_usuario'))
+
+
+class LogoutUsuarioViewTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.conta = get_user_model().objects.create_user(
+            username='carlos.souza',
+            password='SenhaTeste123!',
+        )
+
+    def setUp(self):
+        self.url = reverse('pessoas:logout')
+        self.client.force_login(self.conta)
+
+    def test_logout_valido(self):
+        assert SESSION_KEY in self.client.session
+
+        resposta = self.client.post(self.url)
+
+        self.assertRedirects(
+            resposta,
+            reverse('pessoas:inicio'),
+            fetch_redirect_response=False,
+        )
+
+        assert SESSION_KEY not in self.client.session
+
+    def test_logout_preserva_conta(self):
+        self.client.post(self.url)
+
+        self.conta.refresh_from_db()
+
+        assert self.conta.is_active
+
+        assert get_user_model().objects.filter(pk=self.conta.pk).exists()
+
+        assert self.conta.check_password('SenhaTeste123!')
+
+    def test_acesso_agenda_apos_logout(self):
+        self.client.post(self.url)
+
+        url_agenda = reverse('pessoas:agenda_usuario')
+
+        resposta = self.client.get(url_agenda)
+
+        self.assertRedirects(
+            resposta,
+            f'{reverse("pessoas:login")}?next={url_agenda}',
+            fetch_redirect_response=False,
+        )
+
+    def test_mensagem_sucesso(self):
+        resposta = self.client.post(
+            self.url,
+            follow=True,
+        )
+
+        self.assertContains(
+            resposta,
+            'Sessão encerrada com sucesso.',
+        )
+
+    def test_metodos_http_nao_permitidos(self):
+        metodos = ('GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
+
+        for metodo in metodos:
+            with self.subTest(metodo=metodo):
+                resposta = self.client.generic(
+                    metodo,
+                    self.url,
+                )
+
+                assert resposta.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+                assert SESSION_KEY in self.client.session

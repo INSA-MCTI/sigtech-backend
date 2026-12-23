@@ -3,6 +3,7 @@
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as auth_login
+from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -233,3 +234,12 @@ def index_pessoas(request):
         },
     ]
     return render(request, 'pessoas/inicio.html', {'slides': slides})
+
+
+@login_required(login_url='pessoas:login')
+@require_POST
+def logout_usuario(request):
+    """Encerra a sessão do usuário autenticado."""
+    auth_logout(request)
+    messages.success(request, 'Sessão encerrada com sucesso.')
+    return redirect('pessoas:inicio')

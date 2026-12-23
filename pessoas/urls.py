@@ -7,6 +7,7 @@ app_name = 'pessoas'  # Namespace para rotas
 urlpatterns = [
     path('', views.index_pessoas, name='inicio'),
     path('login/', views.login_usuario, name='login'),
+    path('logout/', views.logout_usuario, name='logout'),
     path(
         'cadastro_usuario/',
         views.cadastro_usuario,

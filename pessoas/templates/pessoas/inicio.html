@@ -130,6 +130,15 @@
                     Acessar agenda
                 </a>
 
+                <form method="post"
+                    action="{% url 'pessoas:logout' %}">
+                    {% csrf_token %}
+
+                    <button type="submit" class="btn btn-outline-danger">
+                        Sair
+                    </button>
+                </form>
+
             {% else %}
                 <a href="{% url 'pessoas:login' %}" class="btn btn-primary">Login</a>
                 <a href="{% url 'pessoas:cadastro_usuario' %}" class="btn btn-outline-primary">Cadastre-se</a>
