@@ -157,21 +157,11 @@ class AgendaTests(TestCase):
 
         assert resposta.status_code == HTTPStatus.OK
 
-        eventos = {
-            evento.pk: evento
-            for evento in resposta.context['eventos']
-        }
+        eventos = {evento.pk: evento for evento in resposta.context['eventos']}
 
-        assert set(eventos) == {
-            self.privado.pk,
-            self.geral.pk,
-            self.legado.pk
-        }
+        assert set(eventos) == {self.privado.pk, self.geral.pk, self.legado.pk}
 
-        assert all(
-            evento.pode_gerenciar
-            for evento in eventos.values()
-        )
+        assert all(evento.pode_gerenciar for evento in eventos.values())
 
         self.assertContains(resposta, self.legado.titulo)
 
@@ -403,16 +393,12 @@ class CadastroUsuarioViewTest(TestCase):
         assert not get_user_model().objects.exists()
 
     def test_mensagem_sucesso(self):
-        resposta = self.client.post(
-            self.url,
-            data=self.dados,
+        resposta = self.client.post(self.url, data=self.dados, follow=True)
+
+        self.assertContains(
+            resposta,
+            'Cadastro realizado com sucesso!',
         )
-
-        mensagens = [
-            str(mensagem) for mensagem in get_messages(resposta.wsgi_request)
-        ]
-
-        assert 'Cadastro realizado com sucesso!' in mensagens
 
     def test_username_duplicado(self):
         conta_existente = get_user_model().objects.create_user(
@@ -757,6 +743,18 @@ class CriarEventoViewTest(TestCase):
 
         assert resposta.status_code == HTTPStatus.FORBIDDEN
         assert not Evento.objects.exists()
+
+    def test_associacao_labels_campos(self):
+        resposta = self.client.get(self.url)
+
+        formulario = resposta.context['form']
+
+        for campo in formulario.visible_fields():
+            with self.subTest(campo=campo.name):
+                self.assertContains(
+                    resposta,
+                    f'for="{campo.id_for_label}"',
+                )
 
 
 class EditarEventoViewTest(TestCase):
@@ -1277,3 +1275,36 @@ class InicioViewTest(TestCase):
             assert slide['descricao']
             assert slide['largura'] > 0
             assert slide['altura'] > 0
+
+    def test_navegacao_usuario_anonimo(self):
+        resposta = self.client.get(reverse('pessoas:inicio'))
+
+        self.assertContains(resposta, reverse('pessoas:login'))
+
+        self.assertContains(
+            resposta,
+            reverse('pessoas:cadastro_usuario'),
+        )
+
+        self.assertNotContains(resposta, reverse('pessoas:agenda_usuario'))
+
+    def test_navegacao_usuario_autenticado(self):
+        conta = get_user_model().objects.create_user(
+            username='carlos.souza',
+        )
+
+        self.client.force_login(conta)
+
+        resposta = self.client.get(reverse('pessoas:inicio'))
+
+        self.assertContains(
+            resposta,
+            reverse('pessoas:agenda_usuario'),
+        )
+
+        self.assertNotContains(
+            resposta,
+            reverse('pessoas:login'),
+        )
+
+        self.assertNotContains(resposta, reverse('pessoas:cadastro_usuario'))

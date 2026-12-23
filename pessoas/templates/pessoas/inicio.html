@@ -121,8 +121,20 @@
         </a>
         <h1 class="inicio-titulo">NOVO SIGTEC</h1>
         <nav class="inicio-acesso" aria-label="Acesso ao sistema">
-            <a href="{% url 'pessoas:login' %}" class="btn btn-primary">Login</a>
-            <a href="{% url 'pessoas:cadastro_usuario' %}" class="btn btn-outline-primary">Cadastre-se</a>
+
+            {% if user.is_authenticated %}
+
+                <a href="{% url 'pessoas:agenda_usuario' %}"
+                class="btn btn-primary"
+                >
+                    Acessar agenda
+                </a>
+
+            {% else %}
+                <a href="{% url 'pessoas:login' %}" class="btn btn-primary">Login</a>
+                <a href="{% url 'pessoas:cadastro_usuario' %}" class="btn btn-outline-primary">Cadastre-se</a>
+            
+            {% endif %}
         </nav>
     </header>
 
